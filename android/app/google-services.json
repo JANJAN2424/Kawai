@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "730584972686",
+    "project_id": "kamai-6bf9b",
+    "storage_bucket": "kamai-6bf9b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730584972686:android:8a25ab6ca2f846d408b8df",
+        "android_client_info": {
+          "package_name": "com.janjan.kamai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "730584972686-me0j76sc9nshac75tptrgt5hed17ceov.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.janjan.kamai",
+            "certificate_hash": "9a2e76e0ad75617b3399854d121feba76b1a20f8"
+          }
+        },
+        {
+          "client_id": "730584972686-97ommo7mr4su68a00hgir3kub09dft3k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDBSbh1BU_npfrYVai8LCQKjSEfPgdUi6Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "730584972686-97ommo7mr4su68a00hgir3kub09dft3k.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
