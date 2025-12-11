@@ -12,26 +12,38 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-
   mailer: ^6.0.1
-
   google_sign_in: ^6.2.1
 
-  # ✅ Firebase packages added
+  # Firebase packages
   firebase_core: ^3.0.0
   firebase_auth: ^5.1.0
   cloud_firestore: ^5.0.0
   firebase_storage: ^12.0.0
-  change_app_package_name: ^1.5.0
 
+  change_app_package_name: ^1.5.0
+  cached_network_image: ^3.3.1
+  path_provider: ^2.1.1
+  path: ^1.8.3
+  camera: ^0.10.5+5
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.1
 
 flutter:
   uses-material-design: true
   assets:
     - assets/icon.png
     - assets/google.png
+    - assets/butterfly.mp4
+    - assets/icons/kamai.png
+
+# ←←← CORRECT: This block is at the root level, NOT under flutter:
+flutter_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icons/kamai.png"
+  min_sdk_android: 21

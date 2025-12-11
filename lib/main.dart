@@ -7,6 +7,7 @@ import 'package:kamai/screens/register_page.dart';
 import 'package:kamai/screens/home_screen.dart';
 import 'firebase_options.dart';
 
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(

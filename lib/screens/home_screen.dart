@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:kamai/customlibrary/custom_library.dart';
+import 'package:kamai/learnscreens/Greetings/greetings.dart';
+import 'package:kamai/learnscreens/Letters/letter.dart';
+import 'package:kamai/learnscreens/Months/months.dart';
+import 'package:kamai/learnscreens/numbers/number.dart';
 import 'package:kamai/screens/login_page.dart';
+
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -267,7 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(20),
                       onTap: () {
-                        // Navigate to AI Kam feature
+                        // TODO: Navigate to AI Kam feature
+                        // Navigator.push(context, MaterialPageRoute(builder: (_) => const AIKamScreen()));
                       },
                       child: const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -392,6 +399,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(16),
                       onTap: () {
                         // Navigate to custom sign library
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const CustomLibraryScreen(),
+                          ),
+                        );
                       },
                       child: const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 20),
@@ -439,7 +452,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () {
-                        // Navigate to about developers
+                        // TODO: Navigate to about developers
+                        // Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutDevelopersScreen()));
                       },
                       child: const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 20),
@@ -495,7 +509,29 @@ class _HomeScreenState extends State<HomeScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () {
-            // Navigate to respective section
+            // Navigate based on subtitle
+            Widget? screen;
+            switch (subtitle) {
+              case 'Numbers':
+                screen = const NumbersScreen();
+                break;
+              case 'Letters':
+                screen = const LettersScreen();
+                break;
+              case 'Greetings':
+                screen = const GreetingsScreen();
+                break;
+              case 'Months/Days':
+                screen = const MonthsDaysScreen();
+                break;
+            }
+            
+            if (screen != null) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => screen!),
+              );
+            }
           },
           child: Padding(
             padding: const EdgeInsets.all(16.0),
