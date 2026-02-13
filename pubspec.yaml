@@ -40,6 +40,15 @@ flutter:
     - assets/google.png
     - assets/butterfly.mp4
     - assets/icons/kamai.png
+    - lib/learnscreens/numbers/images/number1.png
+    - lib/learnscreens/numbers/images/number2.png
+    - lib/learnscreens/numbers/images/number3.png
+    - lib/learnscreens/numbers/images/number4.png
+    - lib/learnscreens/numbers/images/number5.png
+    - lib/learnscreens/numbers/images/number6.png
+    - lib/learnscreens/numbers/images/number7.png
+    - lib/learnscreens/numbers/images/number8.png
+    - lib/learnscreens/numbers/images/number9.png
 
 # ←←← CORRECT: This block is at the root level, NOT under flutter:
 flutter_icons:
