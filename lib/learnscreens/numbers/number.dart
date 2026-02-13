@@ -122,8 +122,13 @@ class NumberDetailScreen extends StatelessWidget {
     required this.lessonName,
   });
 
-  // Corrected path to match your folder structure
-  String get imagePath => 'lib/learnscreens/numbers/images/number$number.png';
+  // Get path - number 10 is a gif, others are png
+  String get imagePath {
+    if (number == 10) {
+      return 'lib/learnscreens/numbers/videos/number10.gif';
+    }
+    return 'lib/learnscreens/numbers/images/number$number.png';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -168,8 +173,9 @@ class NumberDetailScreen extends StatelessWidget {
                         const Icon(Icons.error, color: Colors.red, size: 60),
                         const SizedBox(height: 16),
                         Text(
-                          'Failed to load image $number',
-                          style: const TextStyle(color: Colors.white),
+                          'Failed to load: $imagePath',
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          textAlign: TextAlign.center,
                         ),
                       ],
                     );

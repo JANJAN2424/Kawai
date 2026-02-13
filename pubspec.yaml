@@ -40,6 +40,7 @@ flutter:
     - assets/google.png
     - assets/butterfly.mp4
     - assets/icons/kamai.png
+    #numbers page
     - lib/learnscreens/numbers/images/number1.png
     - lib/learnscreens/numbers/images/number2.png
     - lib/learnscreens/numbers/images/number3.png
@@ -49,6 +50,35 @@ flutter:
     - lib/learnscreens/numbers/images/number7.png
     - lib/learnscreens/numbers/images/number8.png
     - lib/learnscreens/numbers/images/number9.png
+    - lib/learnscreens/numbers/videos/number10.gif
+
+    #Letters page
+    - lib/learnscreens/Letters/alphabets/A.png
+    - lib/learnscreens/Letters/alphabets/B.png
+    - lib/learnscreens/Letters/alphabets/C.png
+    - lib/learnscreens/Letters/alphabets/D.png
+    - lib/learnscreens/Letters/alphabets/E.png
+    - lib/learnscreens/Letters/alphabets/F.png
+    - lib/learnscreens/Letters/alphabets/G.png
+    - lib/learnscreens/Letters/alphabets/H.png
+    - lib/learnscreens/Letters/alphabets/I.png
+    - lib/learnscreens/Letters/alphabets/K.png
+    - lib/learnscreens/Letters/alphabets/L.png
+    - lib/learnscreens/Letters/alphabets/M.png
+    - lib/learnscreens/Letters/alphabets/N.png
+    - lib/learnscreens/Letters/alphabets/O.png
+    - lib/learnscreens/Letters/alphabets/P.png
+    - lib/learnscreens/Letters/alphabets/Q.png
+    - lib/learnscreens/Letters/alphabets/R.png
+    - lib/learnscreens/Letters/alphabets/S.png
+    - lib/learnscreens/Letters/alphabets/T.png
+    - lib/learnscreens/Letters/alphabets/U.png
+    - lib/learnscreens/Letters/alphabets/W.png
+    - lib/learnscreens/Letters/alphabets/X.png
+    - lib/learnscreens/Letters/alphabets/Y.png
+    - lib/learnscreens/Letters/videos/J.gif
+    - lib/learnscreens/Letters/videos/Z.gif
+    
 
 # ←←← CORRECT: This block is at the root level, NOT under flutter:
 flutter_icons:
