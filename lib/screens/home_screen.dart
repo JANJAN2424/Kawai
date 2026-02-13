@@ -48,6 +48,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  String _getTimeBasedGreeting() {
+    final hour = DateTime.now().hour;
+    
+    if (hour >= 5 && hour < 12) {
+      return 'Maayong buntag!'; // Good morning (5 AM - 11:59 AM)
+    } else if (hour >= 12 && hour < 18) {
+      return 'Maayong hapon!'; // Good afternoon (12 PM - 5:59 PM)
+    } else {
+      return 'Maayong gabie!'; // Good evening (6 PM - 4:59 AM)
+    }
+  }
+
   Future<void> _handleLogout() async {
     try {
       // Show loading indicator
@@ -233,9 +245,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: Color(0xFF2B8A8A),
                               ),
                             ),
-                            const Text(
-                              'Maayong buntag!',
-                              style: TextStyle(
+                            Text(
+                              _getTimeBasedGreeting(),
+                              style: const TextStyle(
                                 fontSize: 14,
                                 color: Color(0xFF2B8A8A),
                                 fontStyle: FontStyle.italic,
