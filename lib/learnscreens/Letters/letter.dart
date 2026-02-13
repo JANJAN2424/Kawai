@@ -206,7 +206,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Filipino Sign Language (FSL)',
+                'Sign Language',
                 style: TextStyle(color: Colors.white70, fontSize: 18),
               ),
             ],

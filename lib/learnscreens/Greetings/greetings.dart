@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 class GreetingsScreen extends StatefulWidget {
   const GreetingsScreen({super.key});
@@ -20,21 +19,21 @@ class _GreetingsScreenState extends State<GreetingsScreen> {
     'You\'re Welcome',
     'Please',
     'Excuse Me',
-    'Sorry',
+    'What is your name?',
     'Goodbye',
   ];
 
-  final List<String> imageKeys = [
-    'hello',
-    'good-morning',
-    'good-afternoon',
-    'good-evening',
-    'thank-you',
-    'youre-welcome',
-    'please',
-    'excuse-me',
-    'sorry',
-    'goodbye',
+  final List<String> gifFiles = [
+    'hello.gif',
+    'good morning.gif',
+    'good afternoon.gif',
+    'good evening.gif',
+    'thank you.gif',
+    'youre welcome.gif',
+    'please.gif',
+    'excuce me.gif',
+    'what is your name.gif',
+    'good bye.gif',
   ];
 
   @override
@@ -76,7 +75,7 @@ class _GreetingsScreenState extends State<GreetingsScreen> {
                     MaterialPageRoute(
                       builder: (_) => GreetingDetailScreen(
                         greeting: lessons[index],
-                        imageKey: imageKeys[index],
+                        gifFile: gifFiles[index],
                       ),
                     ),
                   );
@@ -122,21 +121,16 @@ class _GreetingsScreenState extends State<GreetingsScreen> {
   }
 }
 
-// Detail Screen – loads from kamai-6bf9b
+// Detail Screen with GIF display
 class GreetingDetailScreen extends StatelessWidget {
   final String greeting;
-  final String imageKey;
+  final String gifFile;
 
   const GreetingDetailScreen({
     super.key,
     required this.greeting,
-    required this.imageKey,
+    required this.gifFile,
   });
-
-  // Your new project ID: kamai-6bf9b
-  static const String baseUrl = 'https://firebasestorage.googleapis.com/v0/b/kamai-6bf9b.appspot.com/o/greetings%2F';
-
-  String get imageUrl => '$baseUrl$imageKey.png?alt=media';
 
   @override
   Widget build(BuildContext context) {
@@ -163,19 +157,29 @@ class GreetingDetailScreen extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: CachedNetworkImage(
-                  imageUrl: imageUrl,
-                  placeholder: (context, url) => const CircularProgressIndicator(color: Color(0xFF2B8A8A)),
-                  errorWidget: (context, url, error) => Column(
-                    children: [
-                      const Icon(Icons.error, color: Colors.red, size: 60),
-                      const SizedBox(height: 16),
-                      Text('Failed to load $greeting', style: const TextStyle(color: Colors.white)),
-                    ],
-                  ),
-                  fit: BoxFit.contain,
+                child: Image.asset(
+                  'lib/learnscreens/Greetings/video/$gifFile',
                   width: double.infinity,
                   height: 420,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      width: double.infinity,
+                      height: 420,
+                      color: Colors.black12,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error, color: Colors.red, size: 60),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Failed to load $greeting',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 40),
@@ -185,7 +189,7 @@ class GreetingDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Filipino Sign Language (FSL)',
+                'Sign Language',
                 style: TextStyle(color: Colors.white70, fontSize: 18),
               ),
             ],

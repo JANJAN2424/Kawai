@@ -27,6 +27,7 @@ dependencies:
   path: ^1.8.3
   camera: ^0.10.5+5
 
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -78,6 +79,40 @@ flutter:
     - lib/learnscreens/Letters/alphabets/Y.png
     - lib/learnscreens/Letters/videos/J.gif
     - lib/learnscreens/Letters/videos/Z.gif
+
+    #greeting page
+    - lib/learnscreens/Greetings/video/excuce me.gif
+    - lib/learnscreens/Greetings/video/good afternoon.gif
+    - lib/learnscreens/Greetings/video/good bye.gif
+    - lib/learnscreens/Greetings/video/good evening.gif
+    - lib/learnscreens/Greetings/video/good morning.gif
+    - lib/learnscreens/Greetings/video/hello.gif
+    - lib/learnscreens/Greetings/video/please.gif
+    - lib/learnscreens/Greetings/video/thank you.gif
+    - lib/learnscreens/Greetings/video/what is your name.gif
+    - lib/learnscreens/Greetings/video/youre welcome.gif
+
+    # Months
+    - lib/learnscreens/Months/videos/january.gif
+    - lib/learnscreens/Months/videos/february.gif
+    - lib/learnscreens/Months/videos/march.gif
+    - lib/learnscreens/Months/videos/april.gif
+    - lib/learnscreens/Months/videos/may.gif
+    - lib/learnscreens/Months/videos/june.gif
+    - lib/learnscreens/Months/videos/july.gif
+    - lib/learnscreens/Months/videos/august.gif
+    - lib/learnscreens/Months/videos/september.gif
+    - lib/learnscreens/Months/videos/october.gif
+    - lib/learnscreens/Months/videos/november.gif
+    - lib/learnscreens/Months/videos/december.gif
+    # Days
+    - lib/learnscreens/Months/videos/monday.gif
+    - lib/learnscreens/Months/videos/tuesday.gif
+    - lib/learnscreens/Months/videos/wednesday.gif
+    - lib/learnscreens/Months/videos/thursday.gif
+    - lib/learnscreens/Months/videos/friday.gif
+    - lib/learnscreens/Months/videos/saturday.gif
+    - lib/learnscreens/Months/videos/sunday.gif
     
 
 # ←←← CORRECT: This block is at the root level, NOT under flutter:
