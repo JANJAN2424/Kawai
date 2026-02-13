@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'dart:typed_data';
 
 class LettersScreen extends StatefulWidget {
   const LettersScreen({super.key});
@@ -104,9 +105,8 @@ class _LettersScreenState extends State<LettersScreen> {
   }
 }
 
-// Detail Screen — shows FSL image from Firebase
-class LetterDetailScreen extends StatelessWidget {
-  final String letter;        // 'A', 'B', etc.
+class LetterDetailScreen extends StatefulWidget {
+  final String letter;
   final String lessonName;
 
   const LetterDetailScreen({
@@ -115,10 +115,42 @@ class LetterDetailScreen extends StatelessWidget {
     required this.lessonName,
   });
 
-  // Your Firebase project (from earlier)
-  static const String baseUrl = 'https://firebasestorage.googleapis.com/v0/b/kamai-6bf9b.appspot.com/o/letters%2F';
+  @override
+  State<LetterDetailScreen> createState() => _LetterDetailScreenState();
+}
 
-  String get imageUrl => '$baseUrl${letter.toLowerCase()}.png?alt=media';
+class _LetterDetailScreenState extends State<LetterDetailScreen> {
+  Uint8List? imageBytes;
+  bool isLoading = true;
+  String? errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    loadImage();
+  }
+
+  Future<void> loadImage() async {
+    try {
+      String path;
+      if (widget.letter == 'J' || widget.letter == 'Z') {
+        path = 'lib/learnscreens/Letters/videos/${widget.letter}.gif';
+      } else {
+        path = 'lib/learnscreens/Letters/alphabets/${widget.letter}.png';
+      }
+
+      final ByteData data = await rootBundle.load(path);
+      setState(() {
+        imageBytes = data.buffer.asUint8List();
+        isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        errorMessage = 'Failed to load: ${widget.letter}';
+        isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +164,7 @@ class LetterDetailScreen extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          lessonName.toUpperCase(),
+          widget.lessonName.toUpperCase(),
           style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 2),
         ),
         centerTitle: true,
@@ -145,24 +177,31 @@ class LetterDetailScreen extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: CachedNetworkImage(
-                  imageUrl: imageUrl,
-                  placeholder: (context, url) => const CircularProgressIndicator(color: Color(0xFF2B8A8A)),
-                  errorWidget: (context, url, error) => Column(
-                    children: [
-                      const Icon(Icons.error, color: Colors.red, size: 60),
-                      const SizedBox(height: 16),
-                      Text('Failed to load $letter', style: const TextStyle(color: Colors.white)),
-                    ],
-                  ),
-                  fit: BoxFit.contain,
-                  width: double.infinity,
-                  height: 420,
-                ),
+                child: isLoading
+                    ? const CircularProgressIndicator(color: Color(0xFF2B8A8A))
+                    : errorMessage != null
+                        ? Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.error, color: Colors.red, size: 60),
+                              const SizedBox(height: 16),
+                              Text(
+                                errorMessage!,
+                                style: const TextStyle(color: Colors.white, fontSize: 12),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          )
+                        : Image.memory(
+                            imageBytes!,
+                            fit: BoxFit.contain,
+                            width: double.infinity,
+                            height: 420,
+                          ),
               ),
               const SizedBox(height: 40),
               Text(
-                lessonName,
+                widget.lessonName,
                 style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
