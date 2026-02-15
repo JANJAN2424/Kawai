@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import 'package:kamai/screens/landing_page.dart';
 import 'package:kamai/screens/login_page.dart';
 import 'package:kamai/screens/register_page.dart';
 import 'package:kamai/screens/home_screen.dart';
 import 'firebase_options.dart';
 
+// CLOUDINARY CONFIG
+const String cloudName = "RecordedVideos";
+const String uploadPreset = "Recorded";
+const String apiKey = "766666273914491"; // API Key only
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-
   runApp(const MyApp());
 }
 
@@ -54,6 +58,7 @@ class MyApp extends StatelessWidget {
   }
 }
 
+// AUTH WRAPPER
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
@@ -73,12 +78,12 @@ class AuthWrapper extends StatelessWidget {
             ),
           );
         }
-        
+
         // If user is logged in, go to HomeScreen
         if (snapshot.hasData) {
           return const HomeScreen();
         }
-        
+
         // If user is not logged in, go to LandingPage
         return const LandingPage();
       },
