@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
@@ -18,6 +19,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   bool _isRecording = false;
   bool _isUploading = false;
   double _uploadProgress = 0.0;
+
+  // 7-second recording limit
+  static const int _maxSeconds = 7;
+  int _secondsElapsed = 0;
+  Timer? _recordingTimer;
 
   @override
   void initState() {
@@ -44,6 +50,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -54,27 +61,118 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         _isRecording) return;
 
     await _controller!.startVideoRecording();
-    setState(() => _isRecording = true);
+    setState(() {
+      _isRecording = true;
+      _secondsElapsed = 0;
+    });
+
+    // Start countdown timer — auto-stop at 7 seconds
+    _recordingTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() => _secondsElapsed++);
+
+      if (_secondsElapsed >= _maxSeconds) {
+        timer.cancel();
+        await _stopRecording();
+      }
+    });
   }
 
   Future<void> _stopRecording() async {
     if (!_isRecording) return;
 
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+
     final file = await _controller!.stopVideoRecording();
-    setState(() => _isRecording = false);
+    setState(() {
+      _isRecording = false;
+      _secondsElapsed = 0;
+    });
 
     _showSaveDialog(file.path);
   }
 
-  /// Uploads the recorded video to Firebase Storage under the "Recorded/" folder.
-  Future<void> _uploadToFirebase(String path) async {
+  /// Shows save dialog with rename field
+  void _showSaveDialog(String path) {
+    final TextEditingController nameController = TextEditingController(
+      text: 'sign_${DateTime.now().millisecondsSinceEpoch}',
+    );
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: const Text('Save Sign'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Give your sign a name:'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'e.g. Hello, Thank You...',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(
+                    color: Color(0xFF4A9B9B),
+                    width: 2,
+                  ),
+                ),
+                prefixIcon: const Icon(Icons.edit, color: Color(0xFF4A9B9B)),
+              ),
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await File(path).delete();
+              Navigator.pop(context);
+            },
+            child: const Text('Discard', style: TextStyle(color: Colors.red)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final name = nameController.text.trim().isEmpty
+                  ? 'sign_${DateTime.now().millisecondsSinceEpoch}'
+                  : nameController.text.trim();
+              Navigator.pop(context);
+              _uploadToFirebase(path, name);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF4A9B9B),
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Uploads the recorded video to Firebase Storage under Recorded/<uid>/<name>.mp4
+  Future<void> _uploadToFirebase(String path, String videoName) async {
     setState(() {
       _isUploading = true;
       _uploadProgress = 0.0;
     });
 
     try {
-      // ✅ Get current logged-in user
       final user = FirebaseAuth.instance.currentUser;
 
       if (user == null) {
@@ -88,11 +186,13 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         return;
       }
 
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final fileName = 'sign_$timestamp.mp4';
+      // Sanitize name — remove special chars, replace spaces with underscores
+      final safeName = videoName
+          .replaceAll(RegExp(r'[^\w\s-]'), '')
+          .replaceAll(' ', '_');
+      final fileName = '$safeName.mp4';
 
-      // ✅ Save under: Recorded/<uid>/sign_<timestamp>.mp4
-      // Each user only sees their own videos in the gallery
+      // ✅ Path: Recorded/<uid>/<name>.mp4
       final storageRef = FirebaseStorage.instance
           .ref()
           .child('Recorded')
@@ -104,7 +204,6 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         SettableMetadata(contentType: 'video/mp4'),
       );
 
-      // Listen to upload progress
       uploadTask.snapshotEvents.listen((TaskSnapshot snapshot) {
         if (mounted) {
           setState(() {
@@ -114,14 +213,10 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         }
       });
 
-      // Await completion
       final snapshot = await uploadTask.whenComplete(() {});
-
-      // Get the public download URL (optional — useful for VideoGalleryScreen)
       final downloadUrl = await snapshot.ref.getDownloadURL();
       debugPrint('✅ Uploaded to Firebase: $downloadUrl');
 
-      // Clean up the local temp file
       await File(path).delete();
 
       if (mounted) {
@@ -131,10 +226,10 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Video saved successfully!'),
+          SnackBar(
+            content: Text('"$videoName" saved successfully!'),
             backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -161,39 +256,6 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         );
       }
     }
-  }
-
-  void _showSaveDialog(String path) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Save Sign?'),
-        content: const Text('Save this video to your library?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              await File(path).delete();
-              Navigator.pop(context);
-            },
-            child: const Text('Discard'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _uploadToFirebase(path); // 🔥 Firebase upload
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4A9B9B),
-            ),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _switchCamera() async {
@@ -230,6 +292,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       );
     }
 
+    final int secondsLeft = _maxSeconds - _secondsElapsed;
+    final double timerProgress = _secondsElapsed / _maxSeconds;
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -238,44 +303,70 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: SizedBox.expand(
-        child: FittedBox(
-          fit: BoxFit.cover,
-          child: SizedBox(
-            width: _controller!.value.previewSize!.height,
-            height: _controller!.value.previewSize!.width,
-            child: CameraPreview(_controller!),
-          ),
-        ),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: _isRecording
-          ? Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.9),
-                borderRadius: BorderRadius.circular(30),
+      body: Stack(
+        children: [
+          // Camera preview
+          SizedBox.expand(
+            child: FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: _controller!.value.previewSize!.height,
+                height: _controller!.value.previewSize!.width,
+                child: CameraPreview(_controller!),
               ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
+            ),
+          ),
+
+          // ⏱ Countdown timer bar — shown while recording
+          if (_isRecording)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Column(
                 children: [
-                  Icon(Icons.circle, color: Colors.white, size: 14),
-                  SizedBox(width: 8),
-                  Text(
-                    'Recording',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                  LinearProgressIndicator(
+                    value: timerProgress,
+                    minHeight: 6,
+                    backgroundColor: Colors.white24,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      secondsLeft <= 2 ? Colors.red : const Color(0xFF4A9B9B),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: secondsLeft <= 2
+                          ? Colors.red.withOpacity(0.85)
+                          : Colors.black54,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.circle,
+                            color: Colors.red, size: 10),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$secondsLeft s left',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            )
-          : null,
+            ),
+        ],
+      ),
 
-      // 🔥 Upload progress indicator
+      // 🔥 Upload progress
       bottomSheet: _isUploading
           ? Container(
               height: 120,
