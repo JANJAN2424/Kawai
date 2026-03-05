@@ -31,17 +31,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
   int _selectedDay = 1;
   int _selectedYear = 2000;
   String _userType = 'Hard of Hearing';
-  String _selectedRegion = 'NCR';
+  // String _selectedRegion = 'NCR';
   String _selectedLanguagePreference = 'Filipino Sign Language (FSL)';
   
   Timer? _verificationTimer;
   Timer? _cleanupTimer;
 
-  final List<String> _regions = [
-    'NCR', 'CAR', 'Region I', 'Region II', 'Region III', 'Region IV-A',
-    'Region IV-B', 'Region V', 'Region VI', 'Region VII', 'Region VIII',
-    'Region IX', 'Region X', 'Region XI', 'Region XII', 'Region XIII', 'BARMM'
-  ];
+  // final List<String> _regions = [
+  //   'NCR', 'CAR', 'Region I', 'Region II', 'Region III', 'Region IV-A',
+  //   'Region IV-B', 'Region V', 'Region VI', 'Region VII', 'Region VIII',
+  //   'Region IX', 'Region X', 'Region XI', 'Region XII', 'Region XIII', 'BARMM'
+  // ];
 
   final List<String> _languagePreferences = [
     'Filipino Sign Language (FSL)',
@@ -112,7 +112,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         // Contact Information
         'phoneNumber': _phoneController.text.trim(),
         'address': _addressController.text.trim(),
-        'region': _selectedRegion,
+        // 'region': _selectedRegion,
         
         // User Preferences
         'userType': _userType,
@@ -641,10 +641,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   hint: 'Street, Barangay, City'),
                 const SizedBox(height: 16),
                 
-                _buildDropdownField('Region', _regions, _selectedRegion, (value) {
-                  setState(() => _selectedRegion = value!);
-                }),
-                const SizedBox(height: 24),
+                // _buildDropdownField('Region', _regions, _selectedRegion, (value) {
+                //   setState(() => _selectedRegion = value!);
+                // }),
+                // const SizedBox(height: 24),
                 
                 // Section: Learning Preferences
                 _buildSectionHeader('Learning Preferences'),

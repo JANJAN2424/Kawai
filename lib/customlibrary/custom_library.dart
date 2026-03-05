@@ -1,8 +1,8 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
-import 'package:http/http.dart' as http;
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'video_gallery_screen.dart';
 
 class CustomLibraryScreen extends StatefulWidget {
@@ -18,9 +18,6 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   bool _isRecording = false;
   bool _isUploading = false;
   double _uploadProgress = 0.0;
-
-  final String cloudName = "duuc0qune";
-  final String uploadPreset = "RecordedVideos";
 
   @override
   void initState() {
@@ -69,74 +66,100 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
     _showSaveDialog(file.path);
   }
 
-  Future<void> _uploadToCloudinary(String path) async {
+  /// Uploads the recorded video to Firebase Storage under the "Recorded/" folder.
+  Future<void> _uploadToFirebase(String path) async {
     setState(() {
       _isUploading = true;
       _uploadProgress = 0.0;
     });
 
-    final uri = Uri.parse(
-        "https://api.cloudinary.com/v1_1/$cloudName/video/upload");
-
-    final request = http.MultipartRequest("POST", uri);
-
-    request.fields['upload_preset'] = uploadPreset;
-    request.fields['folder'] = 'Recorded';  // ✅ FIXED - matches your folder
-    
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    request.fields['public_id'] = 'sign_$timestamp';
-
-    request.files.add(
-      await http.MultipartFile.fromPath('file', path),
-    );
-
     try {
-      final response = await request.send();
+      // ✅ Get current logged-in user
+      final user = FirebaseAuth.instance.currentUser;
 
-      if (response.statusCode == 200) {
-        final responseData = await response.stream.bytesToString();
-        final jsonData = jsonDecode(responseData);
+      if (user == null) {
+        setState(() => _isUploading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You must be logged in to save videos.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
 
-        final videoUrl = jsonData['secure_url'];
-        final publicId = jsonData['public_id'];
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final fileName = 'sign_$timestamp.mp4';
 
-        await File(path).delete();
+      // ✅ Save under: Recorded/<uid>/sign_<timestamp>.mp4
+      // Each user only sees their own videos in the gallery
+      final storageRef = FirebaseStorage.instance
+          .ref()
+          .child('Recorded')
+          .child(user.uid)
+          .child(fileName);
 
+      final uploadTask = storageRef.putFile(
+        File(path),
+        SettableMetadata(contentType: 'video/mp4'),
+      );
+
+      // Listen to upload progress
+      uploadTask.snapshotEvents.listen((TaskSnapshot snapshot) {
+        if (mounted) {
+          setState(() {
+            _uploadProgress =
+                snapshot.bytesTransferred / snapshot.totalBytes;
+          });
+        }
+      });
+
+      // Await completion
+      final snapshot = await uploadTask.whenComplete(() {});
+
+      // Get the public download URL (optional — useful for VideoGalleryScreen)
+      final downloadUrl = await snapshot.ref.getDownloadURL();
+      debugPrint('✅ Uploaded to Firebase: $downloadUrl');
+
+      // Clean up the local temp file
+      await File(path).delete();
+
+      if (mounted) {
         setState(() {
           _isUploading = false;
           _uploadProgress = 1.0;
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text('Video saved successfully!'),
             backgroundColor: Colors.green,
             duration: Duration(seconds: 2),
           ),
         );
-      } else {
-        final errorBody = await response.stream.bytesToString();
-        print('Upload error (${response.statusCode}): $errorBody');
-        
+      }
+    } on FirebaseException catch (e) {
+      debugPrint('Firebase upload error: ${e.message}');
+      if (mounted) {
         setState(() => _isUploading = false);
-
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Upload failed: ${response.statusCode}'),
+            content: Text('Upload failed: ${e.message}'),
             backgroundColor: Colors.red,
           ),
         );
       }
     } catch (e) {
-      print('Upload exception: $e');
-      setState(() => _isUploading = false);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Upload failed: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      debugPrint('Upload exception: $e');
+      if (mounted) {
+        setState(() => _isUploading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Upload failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -148,8 +171,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         content: const Text('Save this video to your library?'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             onPressed: () async {
               await File(path).delete();
@@ -160,10 +184,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              _uploadToCloudinary(path);
+              _uploadToFirebase(path); // 🔥 Firebase upload
             },
             style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4A9B9B)),
+              backgroundColor: const Color(0xFF4A9B9B),
+            ),
             child: const Text('Save'),
           ),
         ],
@@ -175,13 +200,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
     if (_cameras!.length < 2) return;
 
     final newLens =
-        _controller!.description.lensDirection ==
-                CameraLensDirection.front
+        _controller!.description.lensDirection == CameraLensDirection.front
             ? CameraLensDirection.back
             : CameraLensDirection.front;
 
-    final newCam =
-        _cameras!.firstWhere((c) => c.lensDirection == newLens);
+    final newCam = _cameras!.firstWhere((c) => c.lensDirection == newLens);
 
     await _controller!.dispose();
 
@@ -225,12 +248,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           ),
         ),
       ),
-      floatingActionButtonLocation:
-          FloatingActionButtonLocation.centerFloat,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: _isRecording
           ? Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.red.withOpacity(0.9),
                 borderRadius: BorderRadius.circular(30),
@@ -238,31 +260,47 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.circle,
-                      color: Colors.white, size: 14),
+                  Icon(Icons.circle, color: Colors.white, size: 14),
                   SizedBox(width: 8),
                   Text(
                     'Recording',
                     style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16),
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ],
               ),
             )
           : null,
+
+      // 🔥 Upload progress indicator
       bottomSheet: _isUploading
           ? Container(
               height: 120,
               color: Colors.black54,
-              child: const Center(
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                ),
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Uploading… ${(_uploadProgress * 100).toStringAsFixed(0)}%',
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(
+                    value: _uploadProgress,
+                    backgroundColor: Colors.white24,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                        Color(0xFF4A9B9B)),
+                  ),
+                ],
               ),
             )
           : null,
+
       bottomNavigationBar: Container(
         color: const Color(0xFF4A9B9B),
         padding: const EdgeInsets.symmetric(vertical: 30),
@@ -275,8 +313,8 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
               icon: const Icon(Icons.flip_camera_ios,
                   color: Colors.white, size: 38),
             ),
-            
-            // Record/Stop Button
+
+            // Record / Stop Button
             GestureDetector(
               onTap: _isRecording ? _stopRecording : _startRecording,
               child: Container(
@@ -290,23 +328,24 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                 child: Icon(
                   _isRecording ? Icons.stop : Icons.videocam,
                   size: 46,
-                  color: _isRecording
-                      ? Colors.white
-                      : const Color(0xFF4A9B9B),
+                  color:
+                      _isRecording ? Colors.white : const Color(0xFF4A9B9B),
                 ),
               ),
             ),
-            
-            // Gallery Button - Navigate to Gallery Screen
+
+            // Gallery Button
             GestureDetector(
-              onTap: _isRecording ? null : () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const VideoGalleryScreen(),
-                  ),
-                );
-              },
+              onTap: _isRecording
+                  ? null
+                  : () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const VideoGalleryScreen(),
+                        ),
+                      );
+                    },
               child: Container(
                 width: 56,
                 height: 56,
