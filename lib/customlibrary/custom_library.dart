@@ -124,11 +124,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: const BorderSide(
-                    color: Color(0xFF4A9B9B),
+                    color: Color(0xFF00782B),
                     width: 2,
                   ),
                 ),
-                prefixIcon: const Icon(Icons.edit, color: Color(0xFF4A9B9B)),
+                prefixIcon: const Icon(Icons.edit, color: Color(0xFF00782B)),
               ),
               maxLength: 40,
               textCapitalization: TextCapitalization.words,
@@ -156,7 +156,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
               _uploadToFirebase(path, name);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4A9B9B),
+              backgroundColor: const Color(0xFF00782B),
             ),
             child: const Text('Save'),
           ),
@@ -286,7 +286,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('My Custom Sign Library'),
-          backgroundColor: const Color(0xFF4A9B9B),
+          backgroundColor: const Color(0xFF00782B),
         ),
         body: const Center(child: CircularProgressIndicator()),
       );

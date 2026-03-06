@@ -154,7 +154,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Sign Library'),
-        backgroundColor: const Color(0xFF4A9B9B),
+        backgroundColor: const Color(0xFF00782B),
         foregroundColor: Colors.white,
         actions: [
           IconButton(
@@ -169,7 +169,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CircularProgressIndicator(color: Color(0xFF4A9B9B)),
+                  CircularProgressIndicator(color: Color(0xFF00782B)),
                   SizedBox(height: 16),
                   Text('Loading your videos...',
                       style: TextStyle(color: Colors.grey)),
@@ -193,7 +193,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                         ElevatedButton(
                           onPressed: _fetchVideos,
                           style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF4A9B9B)),
+                              backgroundColor: const Color(0xFF00782B)),
                           child: const Text('Retry'),
                         ),
                       ],
@@ -208,7 +208,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                           Icon(Icons.video_library_outlined,
                               size: 100,
                               color:
-                                  const Color(0xFF4A9B9B).withOpacity(0.5)),
+                                  const Color(0xFF00782B).withOpacity(0.5)),
                           const SizedBox(height: 20),
                           const Text('No videos yet',
                               style: TextStyle(
@@ -221,7 +221,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                     )
                   : RefreshIndicator(
                       onRefresh: _fetchVideos,
-                      color: const Color(0xFF4A9B9B),
+                      color: const Color(0xFF00782B),
                       child: GridView.builder(
                         padding: const EdgeInsets.all(12),
                         gridDelegate:

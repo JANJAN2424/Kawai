@@ -7,7 +7,7 @@ class LandingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF2B8A8A), // Teal background color
+      backgroundColor: const Color(0xFF00782B), 
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -31,7 +31,6 @@ class LandingPage extends StatelessWidget {
                       'assets/icon.png',
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) {
-                        // Fallback icon if image doesn't load
                         return Container(
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.2),
@@ -49,19 +48,6 @@ class LandingPage extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 32),
-                
-                // App Title
-                // const Text(
-                //   "KamAI",
-                //   style: TextStyle(
-                //     fontSize: 48,
-                //     fontWeight: FontWeight.bold,
-                //     color: Colors.white,
-                //     letterSpacing: 1.5,
-                //   ),
-                // ),
-
-                // const SizedBox(height: 12),
 
                 // Subtitle
                 const Text(
@@ -81,7 +67,7 @@ class LandingPage extends StatelessWidget {
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4DD4D4), // Light teal
+                      backgroundColor: const Color(0xFF40D06F),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
@@ -92,7 +78,8 @@ class LandingPage extends StatelessWidget {
                     onPressed: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => const LoginScreen())
+                        MaterialPageRoute(
+                            builder: (context) => const LoginScreen()),
                       );
                     },
                     child: const Text(

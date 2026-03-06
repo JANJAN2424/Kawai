@@ -67,7 +67,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         title: Text(widget.title),
-        backgroundColor: const Color(0xFF4A9B9B),
+        backgroundColor: const Color(0xFF00782B),
         foregroundColor: Colors.white,
       ),
       body: Center(
@@ -114,7 +114,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           _controller,
                           allowScrubbing: true,
                           colors: const VideoProgressColors(
-                            playedColor: Color(0xFF4A9B9B),
+                            playedColor: Color(0xFF00782B),
                             bufferedColor: Colors.grey,
                             backgroundColor: Colors.white24,
                           ),
@@ -146,7 +146,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     ],
                   )
                 : const CircularProgressIndicator(
-                    color: Color(0xFF4A9B9B),
+                    color: Color(0xFF00782B),
                   ),
       ),
       floatingActionButton: _isInitialized && !_hasError

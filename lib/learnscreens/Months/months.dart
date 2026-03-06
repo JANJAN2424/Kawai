@@ -27,7 +27,7 @@ class _MonthsDaysScreenState extends State<MonthsDaysScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2B8A8A),
+        backgroundColor: const Color(0xFF00782B),
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -48,7 +48,7 @@ class _MonthsDaysScreenState extends State<MonthsDaysScreen> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 14.0),
             child: Material(
-              color: const Color(0xFF2B8A8A),
+              color: const Color(0xFF00782B),
               borderRadius: BorderRadius.circular(20),
               elevation: 8,
               shadowColor: Colors.black.withOpacity(0.4),
@@ -75,8 +75,8 @@ class _MonthsDaysScreenState extends State<MonthsDaysScreen> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: isCurrent
-                          ? [const Color(0xFF3AA0A0), const Color(0xFF2B8A8A)]
-                          : [const Color(0xFF2B8A8A), const Color(0xFF2B8A8A)],
+                          ? [const Color(0xFF00782B), const Color(0xFF00782B)]
+                          : [const Color(0xFF00782B), const Color(0xFF00782B)],
                     ),
                   ),
                   child: Row(
@@ -123,7 +123,7 @@ class MonthDayDetailScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2B8A8A),
+        backgroundColor: const Color(0xFF00782B),
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
