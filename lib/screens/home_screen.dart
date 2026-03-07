@@ -89,16 +89,17 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           Text(
                             'Dashboard',
-                            style: TextStyle(fontSize: 16, color: Colors.white70),
+                            style: TextStyle(
+                                fontSize: 16, color: Colors.white70),
                           ),
                         ],
                       ),
-                      // ✅ Builder gives correct Scaffold context for openDrawer()
                       Positioned(
                         left: 0,
                         child: Builder(
                           builder: (ctx) => IconButton(
-                            icon: const Icon(Icons.menu, color: Colors.white, size: 28),
+                            icon: const Icon(Icons.menu,
+                                color: Colors.white, size: 28),
                             onPressed: () => Scaffold.of(ctx).openDrawer(),
                             tooltip: 'Menu',
                           ),
@@ -124,7 +125,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.waving_hand, size: 32, color: Color(0xFF00782B)),
+                    const Icon(Icons.waving_hand,
+                        size: 32, color: Color(0xFF00782B)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -183,7 +185,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.camera_alt_outlined, size: 48, color: Colors.white),
+                        Icon(Icons.camera_alt_outlined,
+                            size: 48, color: Colors.white),
                         SizedBox(height: 12),
                         Text(
                           'AI Kam',
@@ -226,11 +229,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: _buildGridButton(context, '123', 'Numbers', Icons.calculate_outlined),
+                    child: _buildGridButton(
+                        context, '123', 'Numbers', Icons.calculate_outlined),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _buildGridButton(context, 'ABC', 'Letters', Icons.abc),
+                    child: _buildGridButton(
+                        context, 'ABC', 'Letters', Icons.abc),
                   ),
                 ],
               ),
@@ -244,11 +249,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: _buildGridButton(context, '', 'Greetings', Icons.waving_hand),
+                    child: _buildGridButton(
+                        context, '', 'Greetings', Icons.waving_hand),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _buildGridButton(context, '', 'Months/Days', Icons.calendar_month_outlined),
+                    child: _buildGridButton(context, '', 'Months/Days',
+                        Icons.calendar_month_outlined),
                   ),
                 ],
               ),
@@ -264,22 +271,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 label: 'My Custom Sign Library',
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const CustomLibraryScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const CustomLibraryScreen()),
                 ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // ── About the Developers ────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: _buildWideButton(
-                icon: Icons.code,
-                label: 'About the Developers',
-                onTap: () {
-                  // TODO: Navigate to AboutDevelopersScreen
-                },
               ),
             ),
 
@@ -376,7 +370,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 break;
             }
             if (screen != null) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => screen!));
+              Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => screen!));
             }
           },
           child: Padding(

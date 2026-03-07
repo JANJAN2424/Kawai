@@ -11,98 +11,76 @@ class VideoGalleryScreen extends StatefulWidget {
 }
 
 class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
-  List<Map<String, dynamic>> videos = [];
-  bool isLoading = true;
-  String? errorMessage;
+  List<_VideoItem> _videos = [];
+  bool _isLoading = true;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _fetchVideos();
+    _loadVideos();
   }
 
-  Future<void> _fetchVideos() async {
+  Future<void> _loadVideos() async {
     setState(() {
-      isLoading = true;
-      errorMessage = null;
+      _isLoading = true;
+      _errorMessage = null;
     });
 
     try {
       final user = FirebaseAuth.instance.currentUser;
-
       if (user == null) {
         setState(() {
-          errorMessage = 'You must be logged in to view your videos.';
-          isLoading = false;
+          _isLoading = false;
+          _errorMessage = 'You must be logged in to view your videos.';
         });
         return;
       }
 
-      // Each user's videos are stored under: Recorded/<uid>/
-      final storageRef = FirebaseStorage.instance
+      // List all videos under Recorded/<uid>/
+      final ref = FirebaseStorage.instance
           .ref()
           .child('Recorded')
           .child(user.uid);
 
-      final ListResult result = await storageRef.listAll();
+      final result = await ref.listAll();
 
-      List<Map<String, dynamic>> fetchedVideos = [];
-
-      for (final ref in result.items) {
-        final url = await ref.getDownloadURL();
-        final metadata = await ref.getMetadata();
-
-        fetchedVideos.add({
-          'name': ref.name,
-          'url': url,
-          'createdAt': metadata.timeCreated,
-          'size': metadata.size,
-        });
+      final List<_VideoItem> items = [];
+      for (final item in result.items) {
+        final url = await item.getDownloadURL();
+        final meta = await item.getMetadata();
+        items.add(_VideoItem(
+          name: item.name.replaceAll('.mp4', '').replaceAll('_', ' '),
+          fileName: item.name,
+          downloadUrl: url,
+          size: meta.size ?? 0,
+          updatedAt: meta.updated,
+          ref: item,
+        ));
       }
 
-      // Sort by newest first
-      fetchedVideos.sort((a, b) {
-        final aTime = a['createdAt'] as DateTime?;
-        final bTime = b['createdAt'] as DateTime?;
-        if (aTime == null || bTime == null) return 0;
-        return bTime.compareTo(aTime);
-      });
+      // Sort newest first
+      items.sort((a, b) => (b.updatedAt ?? DateTime(0))
+          .compareTo(a.updatedAt ?? DateTime(0)));
 
       setState(() {
-        videos = fetchedVideos;
-        isLoading = false;
-      });
-    } on FirebaseException catch (e) {
-      setState(() {
-        errorMessage = 'Firebase error: ${e.message}';
-        isLoading = false;
+        _videos = items;
+        _isLoading = false;
       });
     } catch (e) {
       setState(() {
-        errorMessage = 'Error loading videos: $e';
-        isLoading = false;
+        _isLoading = false;
+        _errorMessage = 'Failed to load videos: $e';
       });
     }
   }
 
-  String _formatDate(DateTime? date) {
-    if (date == null) return 'Unknown date';
-    return '${date.day}/${date.month}/${date.year} '
-        '${date.hour}:${date.minute.toString().padLeft(2, '0')}';
-  }
-
-  String _formatSize(int? bytes) {
-    if (bytes == null) return '';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-
-  Future<void> _deleteVideo(Map<String, dynamic> video, int index) async {
-    final confirm = await showDialog<bool>(
+  Future<void> _deleteVideo(_VideoItem item) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Delete Video'),
-        content: Text('Delete "${video['name']}"?'),
+        content: Text('Delete "${item.name}"? This cannot be undone.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -117,257 +95,299 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
       ),
     );
 
-    if (confirm != true) return;
+    if (confirmed != true) return;
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
-
-      final ref = FirebaseStorage.instance
-          .ref()
-          .child('Recorded')
-          .child(user.uid)
-          .child(video['name']);
-
-      await ref.delete();
-
-      setState(() => videos.removeAt(index));
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Video deleted.'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      await item.ref.delete();
+      setState(() => _videos.remove(item));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('"${item.name}" deleted.'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to delete: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Delete failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  String _formatDate(DateTime? dt) {
+    if (dt == null) return '';
+    return '${dt.day}/${dt.month}/${dt.year}';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-        title: const Text('My Sign Library'),
+        title: const Text(
+          'My Recorded Signs',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         backgroundColor: const Color(0xFF00782B),
         foregroundColor: Colors.white,
+        elevation: 0,
         actions: [
           IconButton(
+            onPressed: _loadVideos,
             icon: const Icon(Icons.refresh),
-            onPressed: _fetchVideos,
             tooltip: 'Refresh',
           ),
         ],
       ),
-      body: isLoading
+      body: _isLoading
           ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   CircularProgressIndicator(color: Color(0xFF00782B)),
                   SizedBox(height: 16),
-                  Text('Loading your videos...',
-                      style: TextStyle(color: Colors.grey)),
+                  Text('Loading your signs...',
+                      style: TextStyle(color: Colors.white54)),
                 ],
               ),
             )
-          : errorMessage != null
+          : _errorMessage != null
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline,
-                            size: 60, color: Colors.red),
-                        const SizedBox(height: 16),
-                        Text(errorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.red)),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: _fetchVideos,
-                          style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF00782B)),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: Colors.red, size: 48),
+                      const SizedBox(height: 12),
+                      Text(_errorMessage!,
+                          style: const TextStyle(color: Colors.white70),
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: _loadVideos,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry'),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF00782B)),
+                      ),
+                    ],
                   ),
                 )
-              : videos.isEmpty
+              : _videos.isEmpty
                   ? Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.video_library_outlined,
-                              size: 100,
-                              color:
-                                  const Color(0xFF00782B).withOpacity(0.5)),
-                          const SizedBox(height: 20),
-                          const Text('No videos yet',
-                              style: TextStyle(
-                                  fontSize: 20, color: Colors.grey)),
-                          const SizedBox(height: 10),
-                          const Text('Record your first sign!',
-                              style: TextStyle(color: Colors.grey)),
+                              color: Colors.white24, size: 80),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'No recorded signs yet.',
+                            style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Record your first sign to see it here.',
+                            style: TextStyle(color: Colors.white38),
+                          ),
                         ],
                       ),
                     )
-                  : RefreshIndicator(
-                      onRefresh: _fetchVideos,
-                      color: const Color(0xFF00782B),
-                      child: GridView.builder(
-                        padding: const EdgeInsets.all(12),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: 0.75,
+                  : Column(
+                      children: [
+                        // Header count
+                        Container(
+                          color: const Color(0xFF1E1E1E),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.video_collection,
+                                  color: Color(0xFF00782B), size: 18),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_videos.length} sign${_videos.length == 1 ? '' : 's'} recorded',
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 13),
+                              ),
+                            ],
+                          ),
                         ),
-                        itemCount: videos.length,
-                        itemBuilder: (context, index) {
-                          final video = videos[index];
-                          final name = video['name'] as String;
-                          final url = video['url'] as String;
-                          final createdAt = video['createdAt'] as DateTime?;
-                          final size = video['size'] as int?;
-
-                          return GestureDetector(
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => VideoPlayerScreen(
-                                  videoUrl: url,
-                                  title: name.replaceAll('.mp4', ''),
-                                ),
-                              ),
-                            ),
-                            onLongPress: () => _deleteVideo(video, index),
-                            child: Card(
-                              clipBehavior: Clip.antiAlias,
-                              elevation: 4,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.stretch,
-                                children: [
-                                  // Thumbnail area
-                                  Expanded(
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        Container(
-                                          color: Colors.grey[850],
-                                          child: const Icon(
-                                            Icons.videocam,
-                                            size: 60,
-                                            color: Colors.white38,
-                                          ),
-                                        ),
-                                        Center(
-                                          child: Container(
-                                            padding: const EdgeInsets.all(12),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black
-                                                  .withOpacity(0.5),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.play_arrow,
-                                              color: Colors.white,
-                                              size: 40,
-                                            ),
-                                          ),
-                                        ),
-                                        // Size badge
-                                        if (size != null)
-                                          Positioned(
-                                            bottom: 8,
-                                            right: 8,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: Colors.black
-                                                    .withOpacity(0.7),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: Text(
-                                                _formatSize(size),
-                                                style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 11),
-                                              ),
-                                            ),
-                                          ),
-                                        // Delete hint
-                                        Positioned(
-                                          top: 8,
-                                          right: 8,
-                                          child: Container(
-                                            padding: const EdgeInsets.all(4),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black
-                                                  .withOpacity(0.4),
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
-                                            child: const Icon(
-                                              Icons.delete_outline,
-                                              color: Colors.white54,
-                                              size: 16,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                        Expanded(
+                          child: ListView.separated(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: _videos.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final video = _videos[index];
+                              return _VideoCard(
+                                video: video,
+                                formatSize: _formatSize,
+                                formatDate: _formatDate,
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => VideoPlayerScreen(
+                                        videoUrl: video.downloadUrl,
+                                        videoName: video.name,
+                                      ),
                                     ),
-                                  ),
-                                  // Info
-                                  Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          name.replaceAll('.mp4', ''),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          _formatDate(createdAt),
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.grey[600],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                                  );
+                                },
+                                onDelete: () => _deleteVideo(video),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
+    );
+  }
+}
+
+// ─── Data model ─────────────────────────────────────────────────────────────
+
+class _VideoItem {
+  final String name;
+  final String fileName;
+  final String downloadUrl;
+  final int size;
+  final DateTime? updatedAt;
+  final Reference ref;
+
+  _VideoItem({
+    required this.name,
+    required this.fileName,
+    required this.downloadUrl,
+    required this.size,
+    required this.updatedAt,
+    required this.ref,
+  });
+}
+
+// ─── Card widget ─────────────────────────────────────────────────────────────
+
+class _VideoCard extends StatelessWidget {
+  final _VideoItem video;
+  final String Function(int) formatSize;
+  final String Function(DateTime?) formatDate;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  const _VideoCard({
+    required this.video,
+    required this.formatSize,
+    required this.formatDate,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFF1E1E1E),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              // Thumbnail placeholder
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00782B).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: const Color(0xFF00782B).withOpacity(0.4)),
+                ),
+                child: const Icon(
+                  Icons.play_circle_fill,
+                  color: Color(0xFF00782B),
+                  size: 38,
+                ),
+              ),
+              const SizedBox(width: 14),
+              // Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      video.name,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(Icons.storage,
+                            size: 13, color: Colors.white38),
+                        const SizedBox(width: 4),
+                        Text(
+                          formatSize(video.size),
+                          style: const TextStyle(
+                              color: Colors.white38, fontSize: 12),
+                        ),
+                        const SizedBox(width: 12),
+                        Icon(Icons.calendar_today,
+                            size: 13, color: Colors.white38),
+                        const SizedBox(width: 4),
+                        Text(
+                          formatDate(video.updatedAt),
+                          style: const TextStyle(
+                              color: Colors.white38, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              // Actions
+              Column(
+                children: [
+                  IconButton(
+                    onPressed: onTap,
+                    icon: const Icon(Icons.play_arrow,
+                        color: Color(0xFF00782B), size: 28),
+                    tooltip: 'Play',
+                  ),
+                  IconButton(
+                    onPressed: onDelete,
+                    icon: Icon(Icons.delete_outline,
+                        color: Colors.red.shade300, size: 22),
+                    tooltip: 'Delete',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

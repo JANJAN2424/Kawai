@@ -299,7 +299,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         title: const Text('My Custom Sign Library'),
-        backgroundColor: const Color(0xFF4A9B9B),
+        backgroundColor: const Color(0xFF00782B),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -385,7 +385,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                     value: _uploadProgress,
                     backgroundColor: Colors.white24,
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFF4A9B9B)),
+                        Color(0xFF00782B)),
                   ),
                 ],
               ),
@@ -393,7 +393,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           : null,
 
       bottomNavigationBar: Container(
-        color: const Color(0xFF4A9B9B),
+        color: const Color(0xFF00782B),
         padding: const EdgeInsets.symmetric(vertical: 30),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -420,7 +420,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                   _isRecording ? Icons.stop : Icons.videocam,
                   size: 46,
                   color:
-                      _isRecording ? Colors.white : const Color(0xFF4A9B9B),
+                      _isRecording ? Colors.white : const Color(0xFF00782B),
                 ),
               ),
             ),

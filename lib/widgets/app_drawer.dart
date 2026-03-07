@@ -15,6 +15,7 @@ class _AppDrawerState extends State<AppDrawer> {
   String userName = 'User';
   String userEmail = '';
   String userHandle = '';
+  String? photoUrl;
   bool isLoading = true;
 
   @override
@@ -27,36 +28,37 @@ class _AppDrawerState extends State<AppDrawer> {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
+        final googlePhoto = user.photoURL;
         final doc = await FirebaseFirestore.instance
             .collection('users')
             .doc(user.uid)
             .get();
 
+        if (!mounted) return;
+
         if (doc.exists && doc.data() != null) {
           setState(() {
             userName = doc.data()!['name'] ?? user.displayName ?? 'User';
             userEmail = user.email ?? '';
-            // Create a handle from name: "Lisa Manoban" → "@lisa_m"
+            photoUrl = googlePhoto;
             final parts = userName.toLowerCase().split(' ');
-            if (parts.length >= 2) {
-              userHandle =
-                  '@${parts.first}_${parts.last.substring(0, 1)}';
-            } else {
-              userHandle = '@${parts.first}';
-            }
+            userHandle = parts.length >= 2
+                ? '@${parts.first}_${parts.last.substring(0, 1)}'
+                : '@${parts.first}';
             isLoading = false;
           });
         } else {
           setState(() {
             userName = user.displayName ?? 'User';
             userEmail = user.email ?? '';
+            photoUrl = googlePhoto;
             userHandle = '@${userName.toLowerCase().replaceAll(' ', '_')}';
             isLoading = false;
           });
         }
       }
     } catch (e) {
-      setState(() => isLoading = false);
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
@@ -68,43 +70,19 @@ class _AppDrawerState extends State<AppDrawer> {
     return name.isNotEmpty ? name[0].toUpperCase() : 'U';
   }
 
-  Future<void> _handleLogout() async {
-    try {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const Center(
-          child: CircularProgressIndicator(color: Color(0xFF00782B)),
-        ),
-      );
-
-      await GoogleSignIn().signOut();
-      await FirebaseAuth.instance.signOut();
-
-      if (mounted) {
-        Navigator.of(context).pop(); // close loading
-        Navigator.of(context).pop(); // close drawer
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.of(context).pop();
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
-        );
-      }
-    }
-  }
-
+  // ── Logout: fully self-contained, no context timing issues ───
   void _showLogoutConfirmation() {
-    Navigator.of(context).pop(); // close drawer first
+    // Capture the navigator BEFORE closing the drawer
+    final nav = Navigator.of(context, rootNavigator: true);
+
+    // Close drawer
+    nav.pop();
+
+    // Show confirmation using the root navigator
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      useRootNavigator: true,
+      builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
@@ -118,14 +96,15 @@ class _AppDrawerState extends State<AppDrawer> {
         content: const Text('Are you sure you want to logout?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child:
-                const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            onPressed: () => Navigator.of(dialogContext, rootNavigator: true).pop(),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.of(context).pop();
-              _handleLogout();
+              // Close dialog first
+              Navigator.of(dialogContext, rootNavigator: true).pop();
+              // Then perform logout
+              _performLogout(nav);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF00782B),
@@ -140,13 +119,42 @@ class _AppDrawerState extends State<AppDrawer> {
     );
   }
 
+  Future<void> _performLogout(NavigatorState nav) async {
+    // Show loading
+    showDialog(
+      context: nav.context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(
+          child: CircularProgressIndicator(color: Color(0xFF00782B)),
+        ),
+      ),
+    );
+
+    try {
+      await GoogleSignIn().signOut();
+      await FirebaseAuth.instance.signOut();
+    } catch (e) {
+      debugPrint('Logout error: $e');
+      // Continue anyway — sign out locally even if Google fails
+    }
+
+    // Navigate to login, clearing all routes
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Drawer(
       backgroundColor: Colors.white,
       child: Column(
         children: [
-          // ── Profile Header ──────────────────────────────────────
+          // ── Profile Header ────────────────────────────────────
           Container(
             width: double.infinity,
             color: const Color(0xFF00782B),
@@ -161,26 +169,30 @@ class _AppDrawerState extends State<AppDrawer> {
                     child: CircularProgressIndicator(color: Colors.white))
                 : Row(
                     children: [
-                      // Avatar circle with initials
                       Container(
                         width: 56,
                         height: 56,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.white,
                           border: Border.all(
                               color: Colors.white.withOpacity(0.6),
                               width: 2),
                         ),
-                        child: Center(
-                          child: Text(
-                            _getInitials(userName),
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF00782B),
-                            ),
-                          ),
+                        child: ClipOval(
+                          child: photoUrl != null && photoUrl!.isNotEmpty
+                              ? Image.network(
+                                  photoUrl!,
+                                  fit: BoxFit.cover,
+                                  width: 56,
+                                  height: 56,
+                                  errorBuilder: (_, __, ___) =>
+                                      _buildInitialsAvatar(),
+                                  loadingBuilder: (_, child, progress) {
+                                    if (progress == null) return child;
+                                    return _buildInitialsAvatar();
+                                  },
+                                )
+                              : _buildInitialsAvatar(),
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -212,7 +224,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   ),
           ),
 
-          // ── Menu Items ──────────────────────────────────────────
+          // ── Menu Items ────────────────────────────────────────
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -220,37 +232,26 @@ class _AppDrawerState extends State<AppDrawer> {
                 _DrawerItem(
                   icon: Icons.code_outlined,
                   label: 'About the Developers',
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    // TODO: Navigate to AboutDevelopersScreen
-                  },
+                  onTap: () => Navigator.of(context).pop(),
                 ),
                 _DrawerItem(
                   icon: Icons.chat_bubble_outline,
                   label: 'User Feedback & Suggestion',
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    // TODO: Navigate to FeedbackScreen
-                  },
+                  onTap: () => Navigator.of(context).pop(),
                 ),
                 _DrawerItem(
                   icon: Icons.settings_outlined,
                   label: 'Settings',
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    // TODO: Navigate to SettingsScreen
-                  },
+                  onTap: () => Navigator.of(context).pop(),
                 ),
               ],
             ),
           ),
 
-          // ── Logout Button (bottom) ──────────────────────────────
+          // ── Logout ────────────────────────────────────────────
           Container(
             decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: Colors.grey.shade200),
-              ),
+              border: Border(top: BorderSide(color: Colors.grey.shade200)),
             ),
             child: ListTile(
               contentPadding:
@@ -273,9 +274,26 @@ class _AppDrawerState extends State<AppDrawer> {
       ),
     );
   }
+
+  Widget _buildInitialsAvatar() {
+    return Container(
+      width: 56,
+      height: 56,
+      color: Colors.white,
+      child: Center(
+        child: Text(
+          _getInitials(userName),
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF00782B),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-// ── Reusable drawer menu item ──────────────────────────────────────
 class _DrawerItem extends StatelessWidget {
   final IconData icon;
   final String label;

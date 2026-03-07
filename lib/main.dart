@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:media_kit/media_kit.dart';
 
 import 'package:kamai/screens/landing_page.dart';
 import 'package:kamai/screens/login_page.dart';
@@ -18,6 +19,7 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  MediaKit.ensureInitialized(); // ← media_kit init
   runApp(const MyApp());
 }
 
@@ -67,24 +69,19 @@ class AuthWrapper extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        // Show loading indicator while checking auth state
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             backgroundColor: Color(0xFF2B8A8A),
             body: Center(
-              child: CircularProgressIndicator(
-                color: Colors.white,
-              ),
+              child: CircularProgressIndicator(color: Colors.white),
             ),
           );
         }
 
-        // If user is logged in, go to HomeScreen
         if (snapshot.hasData) {
           return const HomeScreen();
         }
 
-        // If user is not logged in, go to LandingPage
         return const LandingPage();
       },
     );

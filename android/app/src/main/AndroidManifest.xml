@@ -15,7 +15,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
     <application
-        android:label="KamAI"
+        android:label="KawAI"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:requestLegacyExternalStorage="true">  <!-- Important for Android 10–12 compatibility -->
@@ -33,6 +33,8 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
+                android:name="io.flutter.embedding.android.EnableImpeller"
+                android:value="false"
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
