@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:kamai/customlibrary/custom_library.dart';
-import 'package:kamai/learnscreens/Greetings/greetings.dart';
+import 'package:kamai/screens/reels.dart';
 import 'package:kamai/learnscreens/Letters/letter.dart';
-import 'package:kamai/learnscreens/Months/months.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
-import 'package:kamai/widgets/app_drawer.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,6 +15,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String userName = 'User';
+  String userInitials = 'U';
   bool isLoading = true;
 
   @override
@@ -34,8 +33,10 @@ class _HomeScreenState extends State<HomeScreen> {
             .doc(user.uid)
             .get();
         if (doc.exists && doc.data() != null) {
+          final name = doc.data()!['name'] ?? 'User';
           setState(() {
-            userName = doc.data()!['name'] ?? 'User';
+            userName = name;
+            userInitials = _getInitials(name);
             isLoading = false;
           });
         }
@@ -45,6 +46,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  String _getInitials(String name) {
+    final parts = name.trim().split(' ');
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
+      return parts[0][0].toUpperCase();
+    }
+    return 'U';
+  }
+
   String _getTimeBasedGreeting() {
     final hour = DateTime.now().hour;
     if (hour >= 5 && hour < 12) return 'Maayong buntag!';
@@ -52,246 +63,411 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Maayong gabie!';
   }
 
+  String get _firstName {
+    final parts = userName.trim().split(' ');
+    return parts.isNotEmpty ? parts[0] : userName;
+  }
+
+  Future<void> _handleLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16)),
+        title: const Text('Log Out'),
+        content: const Text('Are you sure you want to log out?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00782B),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Log Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    await FirebaseAuth.instance.signOut();
+    if (mounted) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
-      drawer: const AppDrawer(),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // ── Header ─────────────────────────────────────────────
-            Container(
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                color: Color(0xFF00782B),
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(32),
-                  bottomRight: Radius.circular(32),
+      body: Stack(
+        children: [
+          // ── bg.png background ────────────────────────────────────
+          Positioned.fill(
+            child: Image.asset(
+              'assets/bg.png',
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  Container(color: Colors.grey[100]),
+            ),
+          ),
+
+          // ── White overlay for readability ────────────────────────
+          Positioned.fill(
+            child: Container(
+              color: Colors.white.withOpacity(0.40),
+            ),
+          ),
+
+          // ── All content ──────────────────────────────────────────
+          SafeArea(
+            child: Column(
+              children: [
+                // ── Header ────────────────────────────────────────
+                Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF00782B),
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(28),
+                      bottomRight: Radius.circular(28),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.code,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                        ),
+                        const Expanded(
+                          child: Column(
+                            children: [
+                              Text(
+                                'KawAI',
+                                style: TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                'Dashboard',
+                                style: TextStyle(
+                                    fontSize: 13, color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: _handleLogout,
+                          child: const Icon(Icons.logout_rounded,
+                              color: Colors.white, size: 26),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 16, 24, 24),
-                  child: Stack(
-                    alignment: Alignment.center,
+
+                // ── Scrollable body ────────────────────────────────
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                    child: Column(
+                      children: [
+                        // Welcome card
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.92),
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.06),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Image.asset(
+                                'assets/hand.png',
+                                width: 36,
+                                height: 36,
+                                errorBuilder: (_, __, ___) => const Text(
+                                    '🖐',
+                                    style: TextStyle(fontSize: 30)),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isLoading ? 'Hi, User!' : 'Hi, $_firstName!',
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF00782B),
+                                    ),
+                                  ),
+                                  Text(
+                                    _getTimeBasedGreeting(),
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF00782B),
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        _bigButton(
+                          icon: Icons.camera_alt_outlined,
+                          label: 'AI Kam',
+                          onTap: () {},
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        _bigButton(
+                          icon: Icons.movie_creation_outlined,
+                          label: 'KamAI Reels',
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const ReelsPage()),
+                          ),
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        const Text(
+                          'Learn how to sign!',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF00782B),
+                            shadows: [
+                              Shadow(color: Colors.white, blurRadius: 8),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        _learnButton(
+                          icon: Icons.back_hand_outlined,
+                          label: 'Fingerspelling',
+                          onTap: () {},
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        _learnButton(
+                          mainText: '1 2 3',
+                          label: 'Numbers',
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const NumbersScreen()),
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        _learnButton(
+                          mainText: 'ABC',
+                          label: 'Letters',
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const LettersScreen()),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // ── Bottom Nav Bar (green background) ─────────────
+                Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF00782B),
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(24),
+                      topRight: Radius.circular(24),
+                    ),
+                  ),
+                  padding: EdgeInsets.only(
+                    left: 40,
+                    right: 40,
+                    top: 12,
+                    bottom: MediaQuery.of(context).padding.bottom + 12,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Column(
-                        children: [
-                          Text(
-                            'KawAI',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
+                      // Chat icon
+                      GestureDetector(
+                        onTap: () {},
+                        child: const Padding(
+                          padding: EdgeInsets.only(bottom: 6),
+                          child: Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            color: Colors.white,
+                            size: 28,
                           ),
-                          Text(
-                            'Dashboard',
-                            style: TextStyle(
-                                fontSize: 16, color: Colors.white70),
-                          ),
-                        ],
+                        ),
                       ),
-                      Positioned(
-                        left: 0,
-                        child: Builder(
-                          builder: (ctx) => IconButton(
-                            icon: const Icon(Icons.menu,
-                                color: Colors.white, size: 28),
-                            onPressed: () => Scaffold.of(ctx).openDrawer(),
-                            tooltip: 'Menu',
+
+                      // Profile circle (center, raised)
+                      GestureDetector(
+                        onTap: () {},
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF005C20),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Center(
+                                child: Text(
+                                  isLoading ? 'U' : userInitials,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'My Profile',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Settings icon
+                      GestureDetector(
+                        onTap: () {},
+                        child: const Padding(
+                          padding: EdgeInsets.only(bottom: 6),
+                          child: Icon(
+                            Icons.settings_outlined,
+                            color: Colors.white,
+                            size: 28,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
-
-            const SizedBox(height: 20),
-
-            // ── Welcome Card ────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.waving_hand,
-                        size: 32, color: Color(0xFF00782B)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isLoading ? 'Hi, User!' : 'Hi, $userName!',
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF00782B),
-                            ),
-                          ),
-                          Text(
-                            _getTimeBasedGreeting(),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF00782B),
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── AI Kam Button ───────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Container(
-                width: double.infinity,
-                height: 140,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00782B),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF00782B).withOpacity(0.4),
-                      blurRadius: 15,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      // TODO: Navigate to AI Kam
-                    },
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.camera_alt_outlined,
-                            size: 48, color: Colors.white),
-                        SizedBox(height: 12),
-                        Text(
-                          'AI Kam',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── Learn Section Label ─────────────────────────────────
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.0),
-              child: Align(
-                alignment: Alignment.center,
-                child: Text(
-                  'Learn how to sign!',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF00782B),
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // ── Grid Row 1 ──────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildGridButton(
-                        context, '123', 'Numbers', Icons.calculate_outlined),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildGridButton(
-                        context, 'ABC', 'Letters', Icons.abc),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // ── Grid Row 2 ──────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildGridButton(
-                        context, '', 'Greetings', Icons.waving_hand),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildGridButton(context, '', 'Months/Days',
-                        Icons.calendar_month_outlined),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── My Custom Sign Library ──────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: _buildWideButton(
-                icon: Icons.add,
-                label: 'My Custom Sign Library',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const CustomLibraryScreen()),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 32),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildWideButton({
+  Widget _bigButton({
     required IconData icon,
     required String label,
     required VoidCallback onTap,
   }) {
     return Container(
       width: double.infinity,
-      height: 56,
+      height: 110,
+      decoration: BoxDecoration(
+        color: const Color(0xFF00782B),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF00782B).withOpacity(0.4),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.white, size: 36),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _learnButton({
+    IconData? icon,
+    String? mainText,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      width: double.infinity,
+      height: 70,
       decoration: BoxDecoration(
         color: const Color(0xFF00782B),
         borderRadius: BorderRadius.circular(16),
@@ -308,99 +484,30 @@ class _HomeScreenState extends State<HomeScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Icon(icon, color: Colors.white, size: 24),
-                const SizedBox(width: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null)
+                Icon(icon, color: Colors.white, size: 26)
+              else
                 Text(
-                  label,
+                  mainText ?? '',
                   style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGridButton(
-    BuildContext context,
-    String mainText,
-    String subtitle,
-    IconData icon,
-  ) {
-    return Container(
-      height: 100,
-      decoration: BoxDecoration(
-        color: const Color(0xFF00782B),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF00782B).withOpacity(0.35),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () {
-            Widget? screen;
-            switch (subtitle) {
-              case 'Numbers':
-                screen = const NumbersScreen();
-                break;
-              case 'Letters':
-                screen = const LettersScreen();
-                break;
-              case 'Greetings':
-                screen = const GreetingsScreen();
-                break;
-              case 'Months/Days':
-                screen = const MonthsDaysScreen();
-                break;
-            }
-            if (screen != null) {
-              Navigator.push(
-                  context, MaterialPageRoute(builder: (_) => screen!));
-            }
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (mainText.isNotEmpty)
-                  Text(
-                    mainText,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  )
-                else
-                  Icon(icon, size: 36, color: Colors.white),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white,
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

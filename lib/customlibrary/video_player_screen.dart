@@ -5,6 +5,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   final String videoUrl;
@@ -31,6 +33,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   String _errorMessage = '';
   bool _playingFromCache = false;
   bool _mirrored = false;
+
+  // Upload to Reels state
+  bool _isUploading = false;
+  double _uploadProgress = 0.0;
+  bool _uploadedToReels = false;
 
   @override
   void initState() {
@@ -123,11 +130,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _initPlayer(File file) async {
-    // media_kit uses libmpv/FFmpeg under the hood — handles H.264 High Profile
-    // (avc1.640029) via software decoding, bypassing ExoPlayer entirely
     final player = Player();
     final videoController = VideoController(player);
-
     await player.open(Media(file.path), play: true);
 
     if (mounted) {
@@ -147,6 +151,118 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       if (await f.exists()) await f.delete();
     } catch (_) {}
     await _loadVideo();
+  }
+
+  // ── Upload to Reels ─────────────────────────────────────────────
+  Future<void> _uploadToReels() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You must be logged in to upload.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Confirm before uploading
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Upload to Reels'),
+        content: Text(
+            'Share "${widget.videoName}" to KamAI Reels so others can see it?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00782B),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Upload'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    setState(() {
+      _isUploading = true;
+      _uploadProgress = 0.0;
+    });
+
+    try {
+      final cacheFile = await _getCacheFile();
+      if (!await cacheFile.exists()) {
+        throw Exception('Video file not found. Please retry.');
+      }
+
+      final safeName = widget.videoName
+          .replaceAll(RegExp(r'[^\w\s-]'), '')
+          .replaceAll(' ', '_');
+      final fileName = '$safeName.mp4';
+
+      // Upload to Recorded/<uid>/<filename>.mp4
+      final storageRef = FirebaseStorage.instance
+          .ref()
+          .child('Recorded')
+          .child(user.uid)
+          .child(fileName);
+
+      final uploadTask = storageRef.putFile(
+        cacheFile,
+        SettableMetadata(contentType: 'video/mp4'),
+      );
+
+      uploadTask.snapshotEvents.listen((snapshot) {
+        if (mounted) {
+          setState(() {
+            _uploadProgress =
+                snapshot.bytesTransferred / snapshot.totalBytes;
+          });
+        }
+      });
+
+      await uploadTask.whenComplete(() {});
+
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadedToReels = true;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 8),
+                Text('Uploaded to KamAI Reels!'),
+              ],
+            ),
+            backgroundColor: Color(0xFF00782B),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Upload failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -178,8 +294,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   Icon(Icons.offline_bolt, color: Colors.white70, size: 11),
                   SizedBox(width: 3),
                   Text('Playing offline',
-                      style: TextStyle(
-                          color: Colors.white70, fontSize: 11)),
+                      style:
+                          TextStyle(color: Colors.white70, fontSize: 11)),
                 ],
               ),
           ],
@@ -195,9 +311,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: _mirrored
-                      ? Colors.white24
-                      : Colors.transparent,
+                  color:
+                      _mirrored ? Colors.white24 : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.white38),
                 ),
@@ -223,12 +338,84 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             ),
         ],
       ),
+
+      // ── Upload to Reels bottom sheet ──────────────────────────
+      bottomNavigationBar: _isReady
+          ? Container(
+              color: Colors.black,
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 12,
+                bottom: MediaQuery.of(context).padding.bottom + 12,
+              ),
+              child: _isUploading
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.cloud_upload,
+                                color: Color(0xFF00782B), size: 18),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Uploading… ${(_uploadProgress * 100).toStringAsFixed(0)}%',
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 13),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: _uploadProgress,
+                            minHeight: 6,
+                            backgroundColor: Colors.white12,
+                            valueColor:
+                                const AlwaysStoppedAnimation<Color>(
+                                    Color(0xFF00782B)),
+                          ),
+                        ),
+                      ],
+                    )
+                  : SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        onPressed:
+                            _uploadedToReels ? null : _uploadToReels,
+                        icon: Icon(
+                          _uploadedToReels
+                              ? Icons.check_circle
+                              : Icons.cloud_upload_outlined,
+                          size: 20,
+                        ),
+                        label: Text(
+                          _uploadedToReels
+                              ? 'Uploaded to Reels'
+                              : 'Upload to Reels',
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _uploadedToReels
+                              ? Colors.grey[700]
+                              : const Color(0xFF00782B),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+            )
+          : null,
+
       body: _buildBody(),
     );
   }
 
   Widget _buildBody() {
-    // ── Downloading ──────────────────────────────────────────
     if (_isDownloading) {
       return Center(
         child: Padding(
@@ -249,14 +436,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               ),
               const SizedBox(height: 6),
               const Text('Saving for offline playback…',
-                  style:
-                      TextStyle(color: Colors.white38, fontSize: 13)),
+                  style: TextStyle(
+                      color: Colors.white38, fontSize: 13)),
               const SizedBox(height: 24),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: LinearProgressIndicator(
-                  value:
-                      _downloadProgress > 0 ? _downloadProgress : null,
+                  value: _downloadProgress > 0
+                      ? _downloadProgress
+                      : null,
                   minHeight: 10,
                   backgroundColor: Colors.white12,
                   valueColor: const AlwaysStoppedAnimation<Color>(
@@ -277,7 +465,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       );
     }
 
-    // ── Error ────────────────────────────────────────────────
     if (_hasError) {
       return Center(
         child: Padding(
@@ -317,7 +504,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       );
     }
 
-    // ── Player ───────────────────────────────────────────────
     if (_isReady && _videoController != null) {
       return Center(
         child: Transform(

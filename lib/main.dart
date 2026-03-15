@@ -9,17 +9,17 @@ import 'package:kamai/screens/register_page.dart';
 import 'package:kamai/screens/home_screen.dart';
 import 'firebase_options.dart';
 
-// CLOUDINARY CONFIG
-const String cloudName = "RecordedVideos";
-const String uploadPreset = "Recorded";
-const String apiKey = "766666273914491"; // API Key only
+// // CLOUDINARY CONFIG
+// const String cloudName = "RecordedVideos";
+// const String uploadPreset = "Recorded";
+// const String apiKey = "766666273914491";
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  MediaKit.ensureInitialized(); // ← media_kit init
+  MediaKit.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -44,8 +44,9 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const AuthWrapper(),
+      initialRoute: '/',
       routes: {
+        '/': (context) => const AuthWrapper(),
         '/login': (context) => const LoginScreen(),
         '/register': (context) => const RegisterScreen(),
         '/home': (context) => const HomeScreen(),
@@ -60,28 +61,38 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// AUTH WRAPPER
+/// AuthWrapper listens to Firebase auth state.
+/// - If the stream says user is null  → LandingPage
+/// - If the stream says user is logged in → HomeScreen
+/// This fires every time signOut() is called, including after hot reload.
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
+      // authStateChanges fires on: sign-in, sign-out, token refresh
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
+
+        // ── Still connecting to Firebase ──────────────────────────
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            backgroundColor: Color(0xFF2B8A8A),
+            backgroundColor: Color(0xFF00782B),
             body: Center(
               child: CircularProgressIndicator(color: Colors.white),
             ),
           );
         }
 
-        if (snapshot.hasData) {
+        // ── User is signed in AND email is verified ───────────────
+        if (snapshot.hasData &&
+            snapshot.data != null &&
+            snapshot.data!.emailVerified) {
           return const HomeScreen();
         }
 
+        // ── No user (signed out) or not verified → Landing ────────
         return const LandingPage();
       },
     );
