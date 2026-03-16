@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'package:kamai/screens/landing_page.dart';
@@ -19,6 +20,14 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // Silences "No AppCheckProvider installed" warning during development.
+  // Switch to PlayIntegrity (Android) / DeviceCheck (iOS) before releasing.
+  await FirebaseAppCheck.instance.activate(
+    androidProvider: AndroidProvider.debug,
+    appleProvider: AppleProvider.debug,
+  );
+
   MediaKit.ensureInitialized();
   runApp(const MyApp());
 }
