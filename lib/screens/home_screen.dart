@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:kamai/customlibrary/custom_library.dart';
 import 'package:kamai/screens/reels.dart';
 import 'package:kamai/learnscreens/Letters/letter.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
+import 'package:kamai/screens/fingerspelling_game.dart';
+import 'package:kamai/screens/camera_flashcard_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -279,7 +280,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         _learnButton(
                           icon: Icons.back_hand_outlined,
                           label: 'Fingerspelling',
-                          onTap: () {},
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const FingerspellingGameScreen()),
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        _learnButton(
+                          icon: Icons.camera_alt_outlined,
+                          label: 'Camera Practice',
+                          onTap: () => _showDifficultyDialog(),
                         ),
 
                         const SizedBox(height: 10),
@@ -509,6 +522,46 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _showDifficultyDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Select Difficulty'),
+        content: const Text('Choose the difficulty level for your camera practice session.'),
+        actions: [
+          _difficultyButton('Easy', 'easy', ctx),
+          _difficultyButton('Medium', 'medium', ctx),
+          _difficultyButton('Hard', 'hard', ctx),
+        ],
+      ),
+    );
+  }
+
+  Widget _difficultyButton(String title, String difficulty, BuildContext ctx) {
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: ElevatedButton(
+          onPressed: () {
+            Navigator.pop(ctx);
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CameraFlashcardScreen(difficulty: difficulty),
+              ),
+            );
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF00782B),
+            foregroundColor: Colors.white,
+          ),
+          child: Text(title),
         ),
       ),
     );

@@ -1,0 +1,156 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Flashcard model for the randomized flashcard game
+class Flashcard {
+  final String id;
+  final String word;
+  final String difficulty;
+  final String? imageUrl;
+  final String? description;
+  final String? category;
+  final DateTime createdAt;
+  final bool isActive;
+
+  Flashcard({
+    required this.id,
+    required this.word,
+    required this.difficulty,
+    this.imageUrl,
+    this.description,
+    this.category,
+    required this.createdAt,
+    required this.isActive,
+  });
+
+  /// Convert Firestore document to Flashcard
+  factory Flashcard.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>?;
+    final createdAtTs = data?['createdAt'] as Timestamp?;
+    return Flashcard(
+      id: doc.id,
+      word: data?['word'] ?? 'UNKNOWN',
+      difficulty: data?['difficulty'] ?? 'easy',
+      imageUrl: data?['imageUrl'],
+      description: data?['description'],
+      category: data?['category'],
+      createdAt: createdAtTs?.toDate() ?? DateTime.now(),
+      isActive: data?['isActive'] ?? true,
+    );
+  }
+
+  /// Convert to Firestore-compatible Map
+  Map<String, dynamic> toMap() {
+    return {
+      'word': word,
+      'difficulty': difficulty,
+      'imageUrl': imageUrl,
+      'description': description,
+      'category': category,
+      'createdAt': createdAt,
+      'isActive': isActive,
+    };
+  }
+}
+
+/// Flashcard Result model
+class FlashcardResult {
+  final String id;
+  final String userId;
+  final String flashcardId;
+  final String word;
+  final String difficulty;
+  final bool recognized;
+  final int confidence;
+  final int attemptCount;
+  final int timeSpent;
+  final String? imageData;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  FlashcardResult({
+    required this.id,
+    required this.userId,
+    required this.flashcardId,
+    required this.word,
+    required this.difficulty,
+    required this.recognized,
+    required this.confidence,
+    required this.attemptCount,
+    required this.timeSpent,
+    this.imageData,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Convert Firestore document to FlashcardResult
+  factory FlashcardResult.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>?;
+    final createdAtTs = data?['createdAt'] as Timestamp?;
+    final updatedAtTs = data?['updatedAt'] as Timestamp?;
+    return FlashcardResult(
+      id: doc.id,
+      userId: data?['userId'] ?? '',
+      flashcardId: data?['flashcardId'] ?? '',
+      word: data?['word'] ?? '',
+      difficulty: data?['difficulty'] ?? 'easy',
+      recognized: data?['recognized'] ?? false,
+      confidence: data?['confidence'] ?? 0,
+      attemptCount: data?['attemptCount'] ?? 1,
+      timeSpent: data?['timeSpent'] ?? 0,
+      imageData: data?['imageData'],
+      createdAt: createdAtTs?.toDate() ?? DateTime.now(),
+      updatedAt: updatedAtTs?.toDate() ?? DateTime.now(),
+    );
+  }
+
+  /// Convert to Firestore-compatible Map
+  Map<String, dynamic> toMap() {
+    return {
+      'userId': userId,
+      'flashcardId': flashcardId,
+      'word': word,
+      'difficulty': difficulty,
+      'recognized': recognized,
+      'confidence': confidence,
+      'attemptCount': attemptCount,
+      'timeSpent': timeSpent,
+      'imageData': imageData,
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+    };
+  }
+}
+
+/// AI Recognition Response model
+class HandSignRecognitionResponse {
+  final bool success;
+  final bool recognized;
+  final int confidence;
+  final String detectedWord;
+  final String feedback;
+  final String message;
+  final Map<String, dynamic>? keypoints;
+
+  HandSignRecognitionResponse({
+    required this.success,
+    required this.recognized,
+    required this.confidence,
+    required this.detectedWord,
+    required this.feedback,
+    required this.message,
+    this.keypoints,
+  });
+
+  /// Convert from JSON
+  factory HandSignRecognitionResponse.fromJson(Map<String, dynamic> json) {
+    return HandSignRecognitionResponse(
+      success: json['success'] ?? false,
+      recognized: json['recognized'] ?? false,
+      confidence: json['confidence'] ?? 0,
+      detectedWord: json['detectedWord'] ?? 'UNKNOWN',
+      feedback: json['feedback'] ?? '',
+      message: json['message'] ?? '',
+      keypoints: json['keypoints'],
+    );
+  }
+}

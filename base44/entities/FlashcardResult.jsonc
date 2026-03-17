@@ -1,0 +1,70 @@
+/*
+ * FlashcardResult Entity Schema
+ * Tracks user's results on individual flashcard attempts
+ */
+{
+  "name": "FlashcardResult",
+  "fields": {
+    "userId": {
+      "type": "text",
+      "required": true,
+      "description": "Firebase user ID"
+    },
+    "flashcardId": {
+      "type": "text",
+      "required": true,
+      "description": "Reference to the Flashcard"
+    },
+    "word": {
+      "type": "text",
+      "required": true,
+      "description": "The word that was attempted"
+    },
+    "difficulty": {
+      "type": "text",
+      "required": true,
+      "description": "Difficulty level of the flashcard"
+    },
+    "recognized": {
+      "type": "boolean",
+      "required": true,
+      "description": "Whether the hand sign was correctly recognized"
+    },
+    "confidence": {
+      "type": "number",
+      "required": true,
+      "description": "AI confidence score (0-100)"
+    },
+    "attemptCount": {
+      "type": "number",
+      "required": true,
+      "default": 1,
+      "description": "Number of attempts for this flashcard"
+    },
+    "timeSpent": {
+      "type": "number",
+      "required": true,
+      "description": "Time spent (milliseconds)"
+    },
+    "imageData": {
+      "type": "text",
+      "required": false,
+      "description": "Base64 encoded image for analysis"
+    },
+    "aiResponse": {
+      "type": "object",
+      "required": false,
+      "description": "Raw AI response from hand-sign recognition"
+    },
+    "createdAt": {
+      "type": "timestamp",
+      "required": true,
+      "description": "When the attempt was made"
+    },
+    "updatedAt": {
+      "type": "timestamp",
+      "required": true,
+      "description": "Last update timestamp"
+    }
+  }
+}

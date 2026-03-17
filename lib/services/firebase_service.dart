@@ -940,6 +940,309 @@ class FirebaseService {
   }
 
   Future uploadProfileImage(String path, String fileName) async {}
+
+  // ========== FINGERSPELLING GAME METHODS ==========
+
+  /// Save a game score to Firestore
+  Future<String?> saveGameScore({
+    required String userName,
+    required int score,
+    required int correctAnswers,
+    required int totalQuestions,
+    required String difficulty,
+    required int timeSpent,
+  }) async {
+    try {
+      if (currentUser == null) return null;
+
+      final accuracy = totalQuestions > 0 
+          ? (correctAnswers / totalQuestions * 100) 
+          : 0.0;
+
+      final docRef = await _firestore.collection('fingerspelling_scores').add({
+        'userId': currentUser!.uid,
+        'userName': userName,
+        'score': score,
+        'correctAnswers': correctAnswers,
+        'totalQuestions': totalQuestions,
+        'accuracy': accuracy,
+        'difficulty': difficulty,
+        'timestamp': FieldValue.serverTimestamp(),
+        'timeSpent': timeSpent,
+      });
+
+      print('✅ Game score saved: ${docRef.id}');
+      return docRef.id;
+    } catch (e) {
+      print('❌ Failed to save game score: $e');
+      return null;
+    }
+  }
+
+  /// Get all game scores for current user
+  Future<List<Map<String, dynamic>>> getUserGameScores() async {
+    try {
+      if (currentUser == null) return [];
+
+      final snapshot = await _firestore
+          .collection('fingerspelling_scores')
+          .where('userId', isEqualTo: currentUser!.uid)
+          .orderBy('timestamp', descending: true)
+          .limit(100)
+          .get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        data['id'] = doc.id;
+        return data;
+      }).toList();
+    } catch (e) {
+      print('❌ Failed to get user game scores: $e');
+      return [];
+    }
+  }
+
+  /// Get global leaderboard (top players)
+  Future<List<Map<String, dynamic>>> getGlobalLeaderboard({int limit = 50}) async {
+    try {
+      // Get aggregate data of all users
+      final snapshot = await _firestore
+          .collection('fingerspelling_progress')
+          .orderBy('totalScoreEarned', descending: true)
+          .limit(limit)
+          .get();
+
+      List<Map<String, dynamic>> leaderboard = [];
+      int rank = 1;
+      
+      for (var doc in snapshot.docs) {
+        final data = doc.data();
+        leaderboard.add({
+          'userId': doc.id,
+          'userName': data['userName'] ?? 'Anonymous',
+          'totalScore': data['totalScoreEarned'] ?? 0,
+          'rank': rank,
+          'averageAccuracy': data['averageAccuracy'] ?? 0.0,
+          'totalGames': data['totalGamesPlayed'] ?? 0,
+          'level': data['level'] ?? 1,
+        });
+        rank++;
+      }
+
+      return leaderboard;
+    } catch (e) {
+      print('❌ Failed to get leaderboard: $e');
+      return [];
+    }
+  }
+
+  /// Save or update user progress
+  Future<void> saveUserProgress({
+    required String userName,
+    required int correctAnswers,
+    required int totalQuestions,
+    required String difficulty,
+  }) async {
+    try {
+      if (currentUser == null) return;
+
+      final userId = currentUser!.uid;
+      final docRef = _firestore
+          .collection('fingerspelling_progress')
+          .doc(userId);
+
+      // Get current progress
+      final currentDoc = await docRef.get();
+      final currentData = currentDoc.data() ?? {};
+
+      int totalGamesPlayed = (currentData['totalGamesPlayed'] as int?) ?? 0;
+      int totalScoreEarned = (currentData['totalScoreEarned'] as int?) ?? 0;
+      double totalAccuracy = (currentData['totalAccuracy'] as num?)?.toDouble() ?? 0.0;
+      int totalQuestionsSolved = (currentData['totalQuestionsSolved'] as int?) ?? 0;
+      int longestStreak = (currentData['longestStreak'] as int?) ?? 0;
+      int currentStreak = (currentData['currentStreak'] as int?) ?? 0;
+      int totalXP = (currentData['totalXP'] as int?) ?? 0;
+      Map<String, int> difficultyStats = 
+          Map<String, int>.from(currentData['difficultyStats'] as Map? ?? {});
+
+      // Update stats
+      totalGamesPlayed += 1;
+      totalQuestionsSolved += totalQuestions;
+      
+      // Calculate new accuracy
+      final newAccuracy = correctAnswers.toDouble() / totalQuestions;
+      totalAccuracy = ((totalAccuracy * (totalGamesPlayed - 1)) + newAccuracy) / totalGamesPlayed;
+
+      // Update streak
+      final lastPlayedDate = currentData['lastPlayedDate'] is Timestamp
+          ? (currentData['lastPlayedDate'] as Timestamp).toDate()
+          : null;
+      final today = DateTime.now();
+      final yesterday = today.subtract(const Duration(days: 1));
+
+      if (lastPlayedDate != null &&
+          lastPlayedDate.year == today.year &&
+          lastPlayedDate.month == today.month &&
+          lastPlayedDate.day == today.day) {
+        // Same day, streak continues
+        currentStreak = (currentData['currentStreak'] as int?) ?? 1;
+      } else if (lastPlayedDate != null &&
+          lastPlayedDate.year == yesterday.year &&
+          lastPlayedDate.month == yesterday.month &&
+          lastPlayedDate.day == yesterday.day) {
+        // Consecutive day
+        currentStreak = ((currentData['currentStreak'] as int?) ?? 0) + 1;
+      } else {
+        // Streak broken
+        currentStreak = 1;
+      }
+
+      // Update longest streak
+      if (currentStreak > longestStreak) {
+        longestStreak = currentStreak;
+      }
+
+      // Calculate score and XP
+      final accuracy = (correctAnswers / totalQuestions * 100).toInt();
+      final baseScore = correctAnswers * 10;
+      final accuracyBonus = accuracy > 80 ? 20 : accuracy > 60 ? 10 : 0;
+      final score = baseScore + accuracyBonus;
+      totalScoreEarned += score;
+      totalXP += score;
+
+      // Update difficulty stats
+      difficultyStats[difficulty] = (difficultyStats[difficulty] ?? 0) + 1;
+
+      // Calculate level
+      int level = 1 + (totalXP ~/ 500); // Level up every 500 XP
+
+      // Save updated progress
+      await docRef.set({
+        'userId': userId,
+        'userName': userName,
+        'totalGamesPlayed': totalGamesPlayed,
+        'totalScoreEarned': totalScoreEarned,
+        'averageAccuracy': totalAccuracy,
+        'totalAccuracy': totalAccuracy,
+        'totalQuestionsSolved': totalQuestionsSolved,
+        'longestStreak': longestStreak,
+        'currentStreak': currentStreak,
+        'lastPlayedDate': FieldValue.serverTimestamp(),
+        'difficultyStats': difficultyStats,
+        'totalXP': totalXP,
+        'level': level,
+        'badges': _calculateBadges(totalGamesPlayed, longestStreak, totalXP),
+      }, SetOptions(merge: true));
+
+      print(
+          '✅ User progress updated: Games=$totalGamesPlayed, Score=$totalScoreEarned, Level=$level');
+    } catch (e) {
+      print('❌ Failed to save user progress: $e');
+    }
+  }
+
+  /// Get user progress
+  Future<Map<String, dynamic>?> getUserProgress() async {
+    try {
+      if (currentUser == null) return null;
+
+      final doc = await _firestore
+          .collection('fingerspelling_progress')
+          .doc(currentUser!.uid)
+          .get();
+
+      if (doc.exists) {
+        final data = doc.data();
+        data?['userId'] = doc.id;
+        return data;
+      }
+      return null;
+    } catch (e) {
+      print('❌ Failed to get user progress: $e');
+      return null;
+    }
+  }
+
+  /// Get leaderboard rank for current user
+  Future<int> getUserRank() async {
+    try {
+      if (currentUser == null) return -1;
+
+      final userProgress = await getUserProgress();
+      if (userProgress == null) return -1;
+
+      final userScore = (userProgress['totalScoreEarned'] as int?) ?? 0;
+
+      final snapshot = await _firestore
+          .collection('fingerspelling_progress')
+          .where('totalScoreEarned', isGreaterThan: userScore)
+          .count()
+          .get();
+
+      return (snapshot.count ?? 0) + 1;
+    } catch (e) {
+      print('❌ Failed to get user rank: $e');
+      return -1;
+    }
+  }
+
+  /// Calculate badges based on achievements
+  int _calculateBadges(int totalGames, int longestStreak, int totalXP) {
+    int badges = 0;
+
+    if (totalGames >= 1) badges++; // First game
+    if (totalGames >= 10) badges++; // 10 games
+    if (totalGames >= 50) badges++; // 50 games
+    if (totalGames >= 100) badges++; // 100 games
+    if (longestStreak >= 7) badges++; // 7-day streak
+    if (longestStreak >= 30) badges++; // 30-day streak
+    if (totalXP >= 1000) badges++; // 1000 XP
+    if (totalXP >= 5000) badges++; // 5000 XP
+
+    return badges;
+  }
+
+  /// Get game statistics for current user
+  Future<Map<String, dynamic>?> getGameStatistics() async {
+    try {
+      if (currentUser == null) return null;
+
+      final userProgress = await getUserProgress();
+      if (userProgress == null) return null;
+
+      final scores = await getUserGameScores();
+
+      // Calculate stats
+      int easyGames = (userProgress['difficultyStats']?['easy'] as int?) ?? 0;
+      int mediumGames = (userProgress['difficultyStats']?['medium'] as int?) ?? 0;
+      int hardGames = (userProgress['difficultyStats']?['hard'] as int?) ?? 0;
+
+      double bestAccuracy = 0;
+      if (scores.isNotEmpty) {
+        bestAccuracy =
+            scores.map((s) => (s['accuracy'] as num?)?.toDouble() ?? 0.0)
+                .reduce((a, b) => a > b ? a : b);
+      }
+
+      return {
+        'totalGames': userProgress['totalGamesPlayed'],
+        'totalScore': userProgress['totalScoreEarned'],
+        'averageAccuracy': userProgress['averageAccuracy'],
+        'bestAccuracy': bestAccuracy,
+        'currentStreak': userProgress['currentStreak'],
+        'longestStreak': userProgress['longestStreak'],
+        'totalXP': userProgress['totalXP'],
+        'level': userProgress['level'],
+        'badges': userProgress['badges'],
+        'easyGames': easyGames,
+        'mediumGames': mediumGames,
+        'hardGames': hardGames,
+      };
+    } catch (e) {
+      print('❌ Failed to get game statistics: $e');
+      return null;
+    }
+  }
 }
 
 Future<String?> uploadProfileImage(String filePath, String fileName, dynamic currentUser) async {
