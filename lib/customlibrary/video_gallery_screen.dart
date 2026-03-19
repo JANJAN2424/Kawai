@@ -4,7 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'video_player_screen.dart';
 
 class VideoGalleryScreen extends StatefulWidget {
-  const VideoGalleryScreen({Key? key}) : super(key: key);
+  const VideoGalleryScreen({super.key}); // ✅ Fixed
 
   @override
   State<VideoGalleryScreen> createState() => _VideoGalleryScreenState();
@@ -37,7 +37,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
         return;
       }
 
-      // List all videos under Recorded/<uid>/
+      // List all videos under Recorded/[uid]/
       final ref = FirebaseStorage.instance
           .ref()
           .child('Recorded')
@@ -189,7 +189,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.video_library_outlined,
+                          const Icon(Icons.video_library_outlined,
                               color: Colors.white24, size: 80),
                           const SizedBox(height: 16),
                           const Text(
@@ -209,7 +209,6 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                     )
                   : Column(
                       children: [
-                        // Header count
                         Container(
                           color: const Color(0xFF1E1E1E),
                           padding: const EdgeInsets.symmetric(
@@ -261,8 +260,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
   }
 }
 
-// ─── Data model ─────────────────────────────────────────────────────────────
-
+// Data model
 class _VideoItem {
   final String name;
   final String fileName;
@@ -281,8 +279,7 @@ class _VideoItem {
   });
 }
 
-// ─── Card widget ─────────────────────────────────────────────────────────────
-
+// Card widget
 class _VideoCard extends StatelessWidget {
   final _VideoItem video;
   final String Function(int) formatSize;
@@ -345,7 +342,7 @@ class _VideoCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(Icons.storage,
+                        const Icon(Icons.storage,
                             size: 13, color: Colors.white38),
                         const SizedBox(width: 4),
                         Text(
@@ -354,7 +351,7 @@ class _VideoCard extends StatelessWidget {
                               color: Colors.white38, fontSize: 12),
                         ),
                         const SizedBox(width: 12),
-                        Icon(Icons.calendar_today,
+                        const Icon(Icons.calendar_today,
                             size: 13, color: Colors.white38),
                         const SizedBox(width: 4),
                         Text(

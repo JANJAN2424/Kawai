@@ -193,7 +193,9 @@ class _ReelsPageState extends State<ReelsPage> {
   @override
   void dispose() {
     _pageController.dispose();
-    for (final r in _reels) r.disposePlayer();
+    for (final r in _reels) {
+      r.disposePlayer();
+    }
     super.dispose();
   }
 
@@ -375,7 +377,9 @@ class _ReelsPageState extends State<ReelsPage> {
             onPressed: () async {
               Navigator.pop(context);
               await _reelsCacheManager.clearAll();
-              for (final r in _reels) r.isInitialized = false;
+              for (final r in _reels) {
+                r.isInitialized = false;
+              }
               if (mounted) {
                 setState(() {});
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -419,7 +423,9 @@ class _ReelsPageState extends State<ReelsPage> {
           ),
           IconButton(
             onPressed: () {
-              for (final r in _reels) r.disposePlayer();
+              for (final r in _reels) {
+                r.disposePlayer();
+              }
               setState(() {
                 _reels = [];
                 _isLoading = true;

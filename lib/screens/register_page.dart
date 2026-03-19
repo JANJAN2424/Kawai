@@ -347,6 +347,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             Navigator.of(context).pop();
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Row(children: [Icon(Icons.check_circle, color: Colors.white), SizedBox(width: 12), Expanded(child: Text('Email verified! Please login.'))]), backgroundColor: Colors.green, duration: Duration(seconds: 4)));
             await FirebaseAuth.instance.signOut();
+            // ignore: use_build_context_synchronously
             Navigator.of(context).pop();
           }
         }

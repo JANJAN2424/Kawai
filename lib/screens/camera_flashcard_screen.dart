@@ -28,7 +28,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
   int _totalAttempts = 0;
   late FirebaseAuth _auth;
 
-  // UI State
   bool _isLoading = true;
   bool _showResult = false;
   HandSignRecognitionResponse? _lastResult;
@@ -43,16 +42,11 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
 
   void _initializeApp() async {
     try {
-      // Initialize Base44 service
       await Base44Service.initialize();
-
-      // Load flashcards
       await _loadFlashcards();
-
-      // Initialize camera
       await _initializeCamera();
     } catch (e) {
-      print('❌ Error initializing app: $e');
+      debugPrint('Error initializing app: $e'); // ✅
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error: $e')),
@@ -71,20 +65,19 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
       );
 
       if (_flashcards.isEmpty) {
-        print('⚠️ No flashcards found, using demo flashcards');
+        debugPrint('No flashcards found, using demo flashcards'); // ✅
         _flashcards = _getDemoFlashcards();
       }
 
       setState(() => _isLoading = false);
-      print('✅ Loaded ${_flashcards.length} flashcards');
+      debugPrint('Loaded ${_flashcards.length} flashcards'); // ✅
     } catch (e) {
-      print('❌ Error loading flashcards: $e');
+      debugPrint('Error loading flashcards: $e'); // ✅
       setState(() => _isLoading = false);
     }
   }
 
   List<Flashcard> _getDemoFlashcards() {
-    // Demo flashcards if Base44 is not available
     return [
       Flashcard(
         id: '1',
@@ -132,11 +125,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
   Future<void> _initializeCamera() async {
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty) {
-        throw Exception('No cameras available');
-      }
+      if (cameras.isEmpty) { throw Exception('No cameras available'); }
 
-      // Use front camera for hand signs
       final frontCamera = cameras.firstWhere(
         (camera) => camera.lensDirection == CameraLensDirection.front,
         orElse: () => cameras[0],
@@ -150,12 +140,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
 
       await _cameraController.initialize();
 
-      if (mounted) {
-        setState(() => _isCameraInitialized = true);
-      }
-      print('✅ Camera initialized successfully');
+      if (mounted) { setState(() => _isCameraInitialized = true); }
+      debugPrint('Camera initialized successfully'); // ✅
     } catch (e) {
-      print('❌ Error initializing camera: $e');
+      debugPrint('Error initializing camera: $e'); // ✅
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Camera error: $e')),
@@ -165,17 +153,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
   }
 
   Future<void> _captureAndRecognize() async {
-    if (_isProcessing || !_isCameraInitialized) return;
+    if (_isProcessing || !_isCameraInitialized) { return; }
 
     setState(() => _isProcessing = true);
 
     try {
-      // Capture image
       final XFile imageFile = await _cameraController.takePicture();
       final bytes = await imageFile.readAsBytes();
       final base64Image = base64Encode(bytes);
 
-      // Send to Base44 for recognition
       final userId = _auth.currentUser?.uid ?? '';
       final currentCard = _flashcards[_currentCardIndex];
 
@@ -191,33 +177,24 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
           _lastResult = result;
           _showResult = true;
           _totalAttempts++;
-
-          if (result.recognized) {
-            _correctCount++;
-          }
+          if (result.recognized) { _correctCount++; }
         });
 
-        // Save result to Base44 and Firebase
         await _saveFlashcardResult(result, currentCard);
 
-        // Show result for 2 seconds, then move to next
         await Future.delayed(const Duration(seconds: 2));
 
-        if (mounted) {
-          _nextFlashcard();
-        }
+        if (mounted) { _nextFlashcard(); }
       }
     } catch (e) {
-      print('❌ Error capturing image: $e');
+      debugPrint('Error capturing image: $e'); // ✅
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Capture error: $e')),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isProcessing = false);
-      }
+      if (mounted) { setState(() => _isProcessing = false); }
     }
   }
 
@@ -228,7 +205,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
     try {
       final userId = _auth.currentUser?.uid ?? '';
 
-      // Save to Base44
       await Base44Service.saveFlashcardResult(
         userId: userId,
         flashcardId: flashcard.id,
@@ -236,12 +212,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
         difficulty: flashcard.difficulty,
         recognized: result.recognized,
         confidence: result.confidence,
-        timeSpent: 5, // Placeholder, could track actual time
+        timeSpent: 5,
       );
 
-      print('✅ Result saved to Base44');
+      debugPrint('Result saved to Base44'); // ✅
     } catch (e) {
-      print('❌ Error saving result: $e');
+      debugPrint('Error saving result: $e'); // ✅
     }
   }
 
@@ -254,7 +230,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
     if (_currentCardIndex < _flashcards.length - 1) {
       setState(() => _currentCardIndex++);
     } else {
-      // Session complete
       _showSessionCompleteDialog();
     }
   }
@@ -539,10 +514,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
               child: SafeArea(
                 child: Container(
                   color: Colors.black.withOpacity(0.6),
-                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                      vertical: 24, horizontal: 16),
                   child: Column(
                     children: [
-                      // Result display
                       if (_showResult && _lastResult != null) ...[
                         Container(
                           padding: const EdgeInsets.all(16),
@@ -576,13 +551,14 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen>
                         const SizedBox(height: 12),
                       ],
 
-                      // Capture button
                       if (!_showResult)
                         SizedBox(
                           width: double.infinity,
                           height: 56,
                           child: ElevatedButton.icon(
-                            onPressed: _isProcessing ? null : _captureAndRecognize,
+                            onPressed: _isProcessing
+                                ? null
+                                : _captureAndRecognize,
                             icon: _isProcessing
                                 ? const SizedBox(
                                     width: 20,

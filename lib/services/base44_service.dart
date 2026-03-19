@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:kamai/models/flashcard_models.dart';
 
 class Base44Service {
-  /// Replace with your actual Base44 app domain
-  /// Format: https://yourdomainBase44.app
-  static const String BASE44_DOMAIN = 'https://kamai.base44.app';
+  /// Base44 app domain
+  static const String base44Domain = 'https://kamai.base44.app'; // ✅ lowerCamelCase
 
   /// Request timeout duration
   static const Duration timeout = Duration(seconds: 30);
@@ -16,13 +16,13 @@ class Base44Service {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) {
-        print('❌ No Firebase user logged in');
+        debugPrint('No Firebase user logged in'); // ✅
         return null;
       }
       final token = await user.getIdToken();
       return token;
     } catch (e) {
-      print('❌ Error getting Firebase token: $e');
+      debugPrint('Error getting Firebase token: $e'); // ✅
       return null;
     }
   }
@@ -31,22 +31,17 @@ class Base44Service {
   static Future<Map<String, String>> _getHeaders() async {
     final token = await _getAuthToken();
     final headers = {'Content-Type': 'application/json'};
-    
-    if (token != null) {
-      headers['Authorization'] = 'Bearer $token';
-    }
-    
+    if (token != null) { headers['Authorization'] = 'Bearer $token'; }
     return headers;
   }
 
-  /// Initialize Base44 service (optional setup)
+  /// Initialize Base44 service
   static Future<void> initialize() async {
-    print('✅ Base44 Service initialized');
-    // Could add any initialization logic here
+    debugPrint('Base44 Service initialized'); // ✅
   }
 
   /// Get random flashcards by difficulty
-  /// 
+  ///
   /// [difficulty] - 'easy', 'medium', or 'hard'
   /// [count] - Number of flashcards to fetch (default: 5)
   /// [userId] - Firebase user ID
@@ -56,7 +51,7 @@ class Base44Service {
     int count = 5,
   }) async {
     try {
-      final url = Uri.parse('$BASE44_DOMAIN/functions/getRandomFlashcards');
+      final url = Uri.parse('$base44Domain/functions/getRandomFlashcards'); // ✅
       final headers = await _getHeaders();
 
       final response = await http
@@ -71,7 +66,7 @@ class Base44Service {
           )
           .timeout(timeout);
 
-      print('📡 Base44 Response (getRandomFlashcards): ${response.statusCode}');
+      debugPrint('Base44 Response (getRandomFlashcards): ${response.statusCode}'); // ✅
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -88,21 +83,21 @@ class Base44Service {
                     isActive: true,
                   ))
               .toList();
-          print('✅ Fetched ${flashcards.length} flashcards for difficulty: $difficulty');
+          debugPrint('Fetched ${flashcards.length} flashcards for difficulty: $difficulty'); // ✅
           return flashcards;
         }
       }
 
-      print('❌ Failed to get flashcards: ${response.body}');
+      debugPrint('Failed to get flashcards: ${response.body}'); // ✅
       return [];
     } catch (e) {
-      print('❌ Error in getRandomFlashcards: $e');
+      debugPrint('Error in getRandomFlashcards: $e'); // ✅
       return [];
     }
   }
 
   /// Recognize hand sign from camera image
-  /// 
+  ///
   /// [imageBase64] - Base64 encoded image from camera
   /// [word] - Expected word being performed
   /// [difficulty] - Difficulty level
@@ -114,7 +109,7 @@ class Base44Service {
     required String userId,
   }) async {
     try {
-      final url = Uri.parse('$BASE44_DOMAIN/functions/recognizeHandSign');
+      final url = Uri.parse('$base44Domain/functions/recognizeHandSign'); // ✅
       final headers = await _getHeaders();
 
       final response = await http
@@ -130,28 +125,28 @@ class Base44Service {
           )
           .timeout(timeout);
 
-      print('📡 Base44 Response (recognizeHandSign): ${response.statusCode}');
+      debugPrint('Base44 Response (recognizeHandSign): ${response.statusCode}'); // ✅
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['success'] == true) {
           final result = HandSignRecognitionResponse.fromJson(data);
-          print(
-              '✅ Hand sign recognition: ${result.recognized ? "CORRECT" : "INCORRECT"} (${result.confidence}%)');
+          debugPrint( // ✅
+              'Hand sign recognition: ${result.recognized ? "CORRECT" : "INCORRECT"} (${result.confidence}%)');
           return result;
         }
       }
 
-      print('❌ Recognition failed: ${response.body}');
+      debugPrint('Recognition failed: ${response.body}'); // ✅
       return null;
     } catch (e) {
-      print('❌ Error in recognizeHandSign: $e');
+      debugPrint('Error in recognizeHandSign: $e'); // ✅
       return null;
     }
   }
 
   /// Save flashcard attempt result
-  /// 
+  ///
   /// [userId] - Firebase user ID
   /// [flashcardId] - ID of the flashcard
   /// [word] - The word being practiced
@@ -171,7 +166,7 @@ class Base44Service {
     String? imageData,
   }) async {
     try {
-      final url = Uri.parse('$BASE44_DOMAIN/functions/saveFlashcardResult');
+      final url = Uri.parse('$base44Domain/functions/saveFlashcardResult'); // ✅
       final headers = await _getHeaders();
 
       final response = await http
@@ -192,20 +187,20 @@ class Base44Service {
           )
           .timeout(timeout);
 
-      print('📡 Base44 Response (saveFlashcardResult): ${response.statusCode}');
+      debugPrint('Base44 Response (saveFlashcardResult): ${response.statusCode}'); // ✅
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['success'] == true) {
-          print('✅ Flashcard result saved');
+          debugPrint('Flashcard result saved'); // ✅
           return true;
         }
       }
 
-      print('❌ Failed to save result: ${response.body}');
+      debugPrint('Failed to save result: ${response.body}'); // ✅
       return false;
     } catch (e) {
-      print('❌ Error in saveFlashcardResult: $e');
+      debugPrint('Error in saveFlashcardResult: $e'); // ✅
       return false;
     }
   }
@@ -213,13 +208,13 @@ class Base44Service {
   /// Check connection to Base44
   static Future<bool> checkConnection() async {
     try {
-      final url = Uri.parse('$BASE44_DOMAIN/health');
+      final url = Uri.parse('$base44Domain/health'); // ✅
       final response = await http.get(url).timeout(const Duration(seconds: 5));
       final isConnected = response.statusCode == 200;
-      print(isConnected ? '✅ Base44 connected' : '❌ Base44 unavailable');
+      debugPrint(isConnected ? 'Base44 connected' : 'Base44 unavailable'); // ✅
       return isConnected;
     } catch (e) {
-      print('❌ Base44 connection error: $e');
+      debugPrint('Base44 connection error: $e'); // ✅
       return false;
     }
   }

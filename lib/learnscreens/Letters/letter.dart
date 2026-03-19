@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:typed_data';
 
 class LettersScreen extends StatefulWidget {
   const LettersScreen({super.key});
@@ -14,10 +13,11 @@ class _LettersScreenState extends State<LettersScreen> {
 
   final List<String> lessons = [
     'Letter A', 'Letter B', 'Letter C', 'Letter D', 'Letter E',
-    'Letter F', 'Letter G', 'Letter H', 'Letter I', 'Letter J',
-    'Letter K', 'Letter L', 'Letter M', 'Letter N', 'Letter O',
-    'Letter P', 'Letter Q', 'Letter R', 'Letter S', 'Letter T',
-    'Letter U', 'Letter V', 'Letter W', 'Letter X', 'Letter Y', 'Letter Z',
+    // Add more as you add their GIF files:
+    // 'Letter F', 'Letter G', 'Letter H', 'Letter I', 'Letter J',
+    // 'Letter K', 'Letter L', 'Letter M', 'Letter N', 'Letter O',
+    // 'Letter P', 'Letter Q', 'Letter R', 'Letter S', 'Letter T',
+    // 'Letter U', 'Letter V', 'Letter W', 'Letter X', 'Letter Y', 'Letter Z',
   ];
 
   @override
@@ -33,7 +33,12 @@ class _LettersScreenState extends State<LettersScreen> {
         ),
         title: const Text(
           'LETTERS',
-          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 2),
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 2,
+          ),
         ),
         centerTitle: true,
       ),
@@ -58,7 +63,7 @@ class _LettersScreenState extends State<LettersScreen> {
                     context,
                     MaterialPageRoute(
                       builder: (_) => LetterDetailScreen(
-                        letter: String.fromCharCode(65 + index), // A=65, B=66, etc.
+                        letter: String.fromCharCode(65 + index), // A=65
                         lessonName: lessons[index],
                       ),
                     ),
@@ -69,27 +74,27 @@ class _LettersScreenState extends State<LettersScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isCurrent
-                          ? [const Color(0xFF00782B), const Color(0xFF00782B)]
-                          : [const Color(0xFF00782B), const Color(0xFF00782B)],
-                    ),
                   ),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
                           lessons[index],
-                          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       if (isCurrent)
                         Container(
                           width: 12,
                           height: 12,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       if (isCurrent) const SizedBox(width: 12),
                       const Icon(Icons.chevron_right, color: Colors.white, size: 28),
@@ -132,13 +137,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
 
   Future<void> loadImage() async {
     try {
-      String path;
-      if (widget.letter == 'J' || widget.letter == 'Z') {
-        path = 'lib/learnscreens/Letters/videos/${widget.letter}.gif';
-      } else {
-        path = 'lib/learnscreens/Letters/alphabets/${widget.letter}.png';
-      }
-
+      final path = 'lib/learnscreens/Letters/videos/${widget.letter}.gif';
       final ByteData data = await rootBundle.load(path);
       setState(() {
         imageBytes = data.buffer.asUint8List();
@@ -165,7 +164,12 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
         ),
         title: Text(
           widget.lessonName.toUpperCase(),
-          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 2),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 2,
+          ),
         ),
         centerTitle: true,
       ),
@@ -187,7 +191,10 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                               const SizedBox(height: 16),
                               Text(
                                 errorMessage!,
-                                style: const TextStyle(color: Colors.white, fontSize: 12),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
                                 textAlign: TextAlign.center,
                               ),
                             ],
@@ -202,7 +209,11 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
               const SizedBox(height: 40),
               Text(
                 widget.lessonName,
-                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 12),
               const Text(

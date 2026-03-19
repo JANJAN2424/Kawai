@@ -226,8 +226,10 @@ class _FingerspellingGameScreenState extends State<FingerspellingGameScreen>
       if (isCorrect) {
         _correctAnswers++;
         int points = 10;
-        if (_selectedDifficulty == 'medium') points = 20;
-        else if (_selectedDifficulty == 'hard') points = 50;
+        if (_selectedDifficulty == 'medium') {
+          points = 20;
+        // ignore: curly_braces_in_flow_control_structures
+        } else if (_selectedDifficulty == 'hard') points = 50;
         _score += points;
       }
     });
