@@ -4,8 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:kamai/screens/reels.dart';
 import 'package:kamai/learnscreens/Letters/letter.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
-import 'package:kamai/screens/fingerspelling_game.dart';
 import 'package:kamai/screens/camera_flashcard_screen.dart';
+import 'package:kamai/screens/camera_recognition/ai_kam_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,6 +17,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String userName = 'User';
   String userInitials = 'U';
+  String? userPhotoUrl;   // ← NEW: holds the Gmail/Google photo URL
   bool isLoading = true;
 
   @override
@@ -29,15 +30,29 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
+        // ── Pull photo URL straight from the Auth user object ──────
+        final photo = user.photoURL;
+
         final doc = await FirebaseFirestore.instance
             .collection('users')
             .doc(user.uid)
             .get();
+
         if (doc.exists && doc.data() != null) {
-          final name = doc.data()!['name'] ?? 'User';
+          final name = doc.data()!['name'] ?? user.displayName ?? 'User';
           setState(() {
             userName = name;
             userInitials = _getInitials(name);
+            userPhotoUrl = photo;          // ← store it
+            isLoading = false;
+          });
+        } else {
+          // Firestore doc doesn't exist yet – fall back to Auth data
+          final name = user.displayName ?? 'User';
+          setState(() {
+            userName = name;
+            userInitials = _getInitials(name);
+            userPhotoUrl = photo;
             isLoading = false;
           });
         }
@@ -99,6 +114,75 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) {
       Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
     }
+  }
+
+  // ── Helper: builds the profile avatar shown in the bottom nav ───
+  Widget _buildProfileAvatar() {
+    final hasPhoto = !isLoading && userPhotoUrl != null && userPhotoUrl!.isNotEmpty;
+
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.2),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: hasPhoto
+            // ── Google/Gmail profile picture ────────────────────
+            ? Image.network(
+                userPhotoUrl!,
+                fit: BoxFit.cover,
+                width: 56,
+                height: 56,
+                // While loading the network image, show a shimmer placeholder
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return Container(
+                    color: const Color(0xFF005C20),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white54),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                // On error fall back to initials
+                errorBuilder: (_, __, ___) => _initialsAvatar(),
+              )
+            // ── No photo → show initials as before ──────────────
+            : _initialsAvatar(),
+      ),
+    );
+  }
+
+  Widget _initialsAvatar() {
+    return Container(
+      color: const Color(0xFF005C20),
+      child: Center(
+        child: Text(
+          isLoading ? 'U' : userInitials,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -246,7 +330,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         _bigButton(
                           icon: Icons.camera_alt_outlined,
                           label: 'AI Kam',
-                          onTap: () {},
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const AIKamScreen()),
+                          ),
                         ),
 
                         const SizedBox(height: 12),
@@ -278,21 +366,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 12),
 
                         _learnButton(
-                          icon: Icons.back_hand_outlined,
-                          label: 'Fingerspelling',
+                          icon: Icons.camera_alt_outlined,
+                          label: 'Camera Practice',
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) => const FingerspellingGameScreen()),
+                                builder: (_) => const CameraFlashcardScreen()),
                           ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        _learnButton(
-                          icon: Icons.camera_alt_outlined,
-                          label: 'Camera Practice',
-                          onTap: () => _showDifficultyDialog(),
                         ),
 
                         const SizedBox(height: 10),
@@ -357,41 +437,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
 
-                      // Profile circle (center, raised)
+                      // ── Profile circle (center, raised) — now shows Gmail photo ──
                       GestureDetector(
                         onTap: () {},
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF005C20),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2.5,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.2),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: Text(
-                                  isLoading ? 'U' : userInitials,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
+                            _buildProfileAvatar(),   // ← replaced the old Container
                             const SizedBox(height: 4),
                             const Text(
                               'My Profile',
@@ -522,46 +574,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showDifficultyDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Select Difficulty'),
-        content: const Text('Choose the difficulty level for your camera practice session.'),
-        actions: [
-          _difficultyButton('Easy', 'easy', ctx),
-          _difficultyButton('Medium', 'medium', ctx),
-          _difficultyButton('Hard', 'hard', ctx),
-        ],
-      ),
-    );
-  }
-
-  Widget _difficultyButton(String title, String difficulty, BuildContext ctx) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: ElevatedButton(
-          onPressed: () {
-            Navigator.pop(ctx);
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => CameraFlashcardScreen(difficulty: difficulty),
-              ),
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF00782B),
-            foregroundColor: Colors.white,
-          ),
-          child: Text(title),
         ),
       ),
     );

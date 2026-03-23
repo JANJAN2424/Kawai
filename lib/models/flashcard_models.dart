@@ -154,3 +154,86 @@ class HandSignRecognitionResponse {
     );
   }
 }
+
+/// Sign Language Quiz Model (AI-generated from Gemini)
+class SignLanguageQuiz {
+  final String id;
+  final String signDescription; // Description of the sign movement
+  final String correctWord; // Correct answer word
+  final List<String> choices; // 4 multiple choice options (randomized)
+  final String difficulty; // 'easy', 'medium', 'hard'
+  final String language; // 'ASL' or 'FSL'
+  final String? imageUrl; // URL to sign language image if available
+  final DateTime generatedAt;
+
+  SignLanguageQuiz({
+    required this.id,
+    required this.signDescription,
+    required this.correctWord,
+    required this.choices,
+    required this.difficulty,
+    required this.language,
+    this.imageUrl,
+    DateTime? generatedAt,
+  }) : generatedAt = generatedAt ?? DateTime.now();
+}
+
+/// Sign Language Quiz Result Model
+class SignLanguageQuizResult {
+  final String id;
+  final String userId;
+  final String quizId;
+  final String correctWord;
+  final String userAnswer;
+  final String difficulty;
+  final String language;
+  final bool isCorrect;
+  final int timeSpent; // in seconds
+  final DateTime completedAt;
+
+  SignLanguageQuizResult({
+    required this.id,
+    required this.userId,
+    required this.quizId,
+    required this.correctWord,
+    required this.userAnswer,
+    required this.difficulty,
+    required this.language,
+    required this.isCorrect,
+    required this.timeSpent,
+    DateTime? completedAt,
+  }) : completedAt = completedAt ?? DateTime.now();
+
+  /// Convert to Firestore-compatible Map
+  Map<String, dynamic> toMap() {
+    return {
+      'userId': userId,
+      'quizId': quizId,
+      'correctWord': correctWord,
+      'userAnswer': userAnswer,
+      'difficulty': difficulty,
+      'language': language,
+      'isCorrect': isCorrect,
+      'timeSpent': timeSpent,
+      'completedAt': completedAt,
+    };
+  }
+
+  /// Convert from Firestore document
+  factory SignLanguageQuizResult.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>?;
+    final completedAtTs = data?['completedAt'] as Timestamp?;
+    return SignLanguageQuizResult(
+      id: doc.id,
+      userId: data?['userId'] ?? '',
+      quizId: data?['quizId'] ?? '',
+      correctWord: data?['correctWord'] ?? '',
+      userAnswer: data?['userAnswer'] ?? '',
+      difficulty: data?['difficulty'] ?? 'easy',
+      language: data?['language'] ?? 'ASL',
+      isCorrect: data?['isCorrect'] ?? false,
+      timeSpent: data?['timeSpent'] ?? 0,
+      completedAt: completedAtTs?.toDate() ?? DateTime.now(),
+    );
+  }
+}

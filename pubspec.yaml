@@ -25,13 +25,21 @@ dependencies:
   cached_network_image: ^3.3.1
   path_provider: ^2.1.1
   path: ^1.8.3
-  camera: ^0.10.5+5
+  camera: 0.11.4
   http: ^1.2.0  
   url_launcher: ^6.2.1
   media_kit: ^1.1.11                  # replaces video_player + better_player
   media_kit_video: ^1.2.4             # video widget
   media_kit_libs_video: ^1.0.5  
   firebase_app_check: ^0.3.1+3
+  google_generative_ai: ^0.4.7
+  tflite_flutter: ^0.12.1
+  hand_landmarker: ^2.1.2
+  google_ml_kit: 0.19.0
+  google_mlkit_commons: ^0.9.0
+  jni: 0.15.2
+
+  permission_handler: ^11.0.0
 
 
 dev_dependencies:
@@ -48,18 +56,17 @@ flutter:
     - assets/icon.png
     - assets/google.png
     - assets/icons/kamai.png
-    #numbers page
-    - lib/learnscreens/numbers/images/number1.png
-    - lib/learnscreens/numbers/images/number2.png
-    - lib/learnscreens/numbers/images/number3.png
-    - lib/learnscreens/numbers/images/number4.png
-    - lib/learnscreens/numbers/images/number5.png
-    - lib/learnscreens/numbers/images/number6.png
-    - lib/learnscreens/numbers/images/number7.png
-    - lib/learnscreens/numbers/images/number8.png
-    - lib/learnscreens/numbers/images/number9.png
-    - lib/learnscreens/numbers/videos/number10.gif
-
+# numbers page
+    - lib/learnscreens/numbers/videos/1.gif
+    - lib/learnscreens/numbers/videos/2.gif
+    - lib/learnscreens/numbers/videos/3.gif
+    - lib/learnscreens/numbers/videos/4.gif
+    - lib/learnscreens/numbers/videos/5.gif
+    - lib/learnscreens/numbers/videos/6.gif
+    - lib/learnscreens/numbers/videos/7.gif
+    - lib/learnscreens/numbers/videos/8.gif
+    - lib/learnscreens/numbers/videos/9.gif
+    - lib/learnscreens/numbers/videos/10.gif
     #Letters page
    
     - lib/learnscreens/Letters/videos/A.gif
@@ -67,41 +74,31 @@ flutter:
     - lib/learnscreens/Letters/videos/C.gif
     - lib/learnscreens/Letters/videos/D.gif
     - lib/learnscreens/Letters/videos/E.gif
-    
+    - lib/learnscreens/Letters/videos/F.gif
+    - lib/learnscreens/Letters/videos/G.gif
+    - lib/learnscreens/Letters/videos/H.gif
+    - lib/learnscreens/Letters/videos/I.gif
+    - lib/learnscreens/Letters/videos/J.gif
+    - lib/learnscreens/Letters/videos/K.gif
+    - lib/learnscreens/Letters/videos/L.gif
+    - lib/learnscreens/Letters/videos/M.gif
+    - lib/learnscreens/Letters/videos/N.gif
+    - lib/learnscreens/Letters/videos/O.gif
+    - lib/learnscreens/Letters/videos/P.gif
+    - lib/learnscreens/Letters/videos/Q.gif
+    - lib/learnscreens/Letters/videos/R.gif
+    - lib/learnscreens/Letters/videos/S.gif
+    - lib/learnscreens/Letters/videos/T.gif
+    - lib/learnscreens/Letters/videos/U.gif
+    - lib/learnscreens/Letters/videos/V.gif
+    - lib/learnscreens/Letters/videos/W.gif
+    - lib/learnscreens/Letters/videos/X.gif
+    - lib/learnscreens/Letters/videos/Y.gif
+    - lib/learnscreens/Letters/videos/Z.gif
 
-    #greeting page
-    - lib/learnscreens/Greetings/video/excuce me.gif
-    - lib/learnscreens/Greetings/video/good afternoon.gif
-    - lib/learnscreens/Greetings/video/good bye.gif
-    - lib/learnscreens/Greetings/video/good evening.gif
-    - lib/learnscreens/Greetings/video/good morning.gif
-    - lib/learnscreens/Greetings/video/hello.gif
-    - lib/learnscreens/Greetings/video/please.gif
-    - lib/learnscreens/Greetings/video/thank you.gif
-    - lib/learnscreens/Greetings/video/what is your name.gif
-    - lib/learnscreens/Greetings/video/youre welcome.gif
-
-    # Months
-    - lib/learnscreens/Months/videos/january.gif
-    - lib/learnscreens/Months/videos/february.gif
-    - lib/learnscreens/Months/videos/march.gif
-    - lib/learnscreens/Months/videos/april.gif
-    - lib/learnscreens/Months/videos/may.gif
-    - lib/learnscreens/Months/videos/june.gif
-    - lib/learnscreens/Months/videos/july.gif
-    - lib/learnscreens/Months/videos/august.gif
-    - lib/learnscreens/Months/videos/september.gif
-    - lib/learnscreens/Months/videos/october.gif
-    - lib/learnscreens/Months/videos/november.gif
-    - lib/learnscreens/Months/videos/december.gif
-    # Days
-    - lib/learnscreens/Months/videos/monday.gif
-    - lib/learnscreens/Months/videos/tuesday.gif
-    - lib/learnscreens/Months/videos/wednesday.gif
-    - lib/learnscreens/Months/videos/thursday.gif
-    - lib/learnscreens/Months/videos/friday.gif
-    - lib/learnscreens/Months/videos/saturday.gif
-    - lib/learnscreens/Months/videos/sunday.gif
+    # AI Kam Model
+    - assets/models/hand_sign_model.tflite
+    - assets/models/labels.txt
     
 
 # ←←← CORRECT: This block is at the root level, NOT under flutter:

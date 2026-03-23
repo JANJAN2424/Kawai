@@ -69,13 +69,6 @@ class _NumbersScreenState extends State<NumbersScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isCurrent
-                          ? [const Color(0xFF00782B), const Color(0xFF00782B)]
-                          : [const Color(0xFF00782B), const Color(0xFF00782B)],
-                    ),
                   ),
                   child: Row(
                     children: [
@@ -122,12 +115,9 @@ class NumberDetailScreen extends StatelessWidget {
     required this.lessonName,
   });
 
-  // Get path - number 10 is a gif, others are png
+  // All numbers now use GIFs from the videos folder
   String get imagePath {
-    if (number == 10) {
-      return 'lib/learnscreens/numbers/videos/number10.gif';
-    }
-    return 'lib/learnscreens/numbers/images/number$number.png';
+    return 'lib/learnscreens/numbers/videos/$number.gif';
   }
 
   @override
@@ -158,7 +148,6 @@ class NumberDetailScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Main FSL Image from local assets
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: Image.asset(
