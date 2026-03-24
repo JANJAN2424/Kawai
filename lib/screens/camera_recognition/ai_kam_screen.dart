@@ -1,8 +1,35 @@
-import 'dart:io';
-import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hand_landmarker/hand_landmarker.dart';
-import 'hand_sign_detector.dart';
+import 'package:kamai/screens/camera_recognition/hand_sign_detector.dart';
+import 'package:kamai/services/tflite_service.dart';
+
+class _WeightedModelOutput {
+  const _WeightedModelOutput({required this.output, required this.weight});
+
+  final List<double> output;
+  final double weight;
+}
+
+class _LandmarkCandidatePrediction {
+  const _LandmarkCandidatePrediction({
+    required this.candidateName,
+    required this.weight,
+    required this.output,
+    required this.prediction,
+    required this.margin,
+  });
+
+  final String candidateName;
+  final double weight;
+  final List<double> output;
+  final PredictionResult prediction;
+  final double margin;
+}
 
 class AIKamScreen extends StatefulWidget {
   const AIKamScreen({super.key});
@@ -11,788 +38,1121 @@ class AIKamScreen extends StatefulWidget {
   State<AIKamScreen> createState() => _AIKamScreenState();
 }
 
-class _AIKamScreenState extends State<AIKamScreen>
-    with TickerProviderStateMixin {
-  CameraController? _cameraController;
-  CameraDescription? _activeCamera;
+class _AIKamScreenState extends State<AIKamScreen> {
+  static const String _idlePrompt =
+      'Perform a hand sign. J and Z are disabled for stability.';
+  static const double _minimumPredictionConfidence = 0.72;
+  static const int _predictionWindowSize = 3;
+  static const int _minimumStableVotes = 2;
+  static const double _minimumStableRatio = 0.67;
+  static const double _minimumStableScore = 1.15;
+  static const double _minimumScoreMargin = 0.10;
+  static const double _minimumNonLetterConfidence = 0.6;
+  static const double _nonLetterSuppressionMargin = 0.08;
+  static const double _fastPathConfidence = 0.90;
+  static const double _fastPathMargin = 0.18;
+  static const int _requiredPoseChangeFrames = 2;
+  static const int _requiredNoHandFramesToReset = 2;
+  static const int _processEveryNthFrame = 1;
+  static const Duration _minimumProcessingInterval = Duration(milliseconds: 75);
+  static const bool _enforceDynamicMotion = false;
+  static const int _dynamicMotionHistoryLength = 6;
+  static const double _dynamicMotionThreshold = 0.08;
+  static const String _dynamicSignMessage =
+      'J and Z are disabled in this build to reduce false positives.';
+  static const List<double> _rankWeights = <double>[1.0, 0.75, 0.55, 0.35, 0.2];
+  static const List<double> _stabilityWeights = <double>[0.7, 0.95, 1.15];
 
-  HandLandmarkerPlugin? _handPlugin;
-  final HandSignDetector _signDetector = HandSignDetector();
+  CameraController? controller;
+  HandLandmarkerPlugin? handLandmarker;
 
-  bool _isProcessing = false;
-  String _detectedSign = '...';
-  List<String> _signHistory = [];
-  List<Offset> _landmarkPoints = [];
-  Rect? _handBoundingBox;
+  final tflite = TFLiteService();
+  final detector = HandSignDetector();
 
-  bool _isFrontCamera = true;
-
-  /// Portrait-swapped sensor resolution.
-  /// e.g. a 640×480 sensor becomes Size(480, 640) in portrait.
-  Size _sensorSize = Size.zero;
-
-  late AnimationController _pulseController;
-  late Animation<double> _pulseAnim;
-
-  late AnimationController _signController;
-  late Animation<double> _signAnim;
-
-  String _lastAnimatedSign = '';
+  String prediction = 'Initializing hand sign detector...';
+  String detectedLetter = '--';
+  String recognizedText = '';
+  bool isProcessing = false;
+  int frameCount = 0;
+  DateTime? _lastProcessingStartedAt;
+  final List<PredictionResult> _recentPredictions = <PredictionResult>[];
+  final List<List<Offset>> _recentLandmarkFrames = <List<Offset>>[];
+  String? _lockedLetter;
+  String? _pendingLetter;
+  String? _preferredLandmarkCandidateName;
+  int _pendingLetterFrames = 0;
+  int _framesWithoutHand = 0;
 
   @override
   void initState() {
     super.initState();
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
-    _pulseAnim = Tween<double>(begin: 0.85, end: 1.0).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
-
-    _signController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _signAnim =
-        CurvedAnimation(parent: _signController, curve: Curves.elasticOut);
-
-    _initAll();
+    initAll();
   }
 
-  Future<void> _initAll() async {
-    await _signDetector.initialize();
-    await _initCamera();
-  }
+  Future<void> initAll() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _updatePrediction(
+        'Hand sign recognition is currently supported on Android only.',
+      );
+      return;
+    }
 
-  Future<void> _initCamera() async {
-    final cameras = await availableCameras();
-    if (cameras.isEmpty) return;
-
-    _activeCamera = cameras.firstWhere(
-      (c) => c.lensDirection == CameraLensDirection.front,
-      orElse: () => cameras.first,
-    );
-    _isFrontCamera =
-        _activeCamera!.lensDirection == CameraLensDirection.front;
-
-    _handPlugin = HandLandmarkerPlugin.create(
-      numHands: 1,
-      minHandDetectionConfidence: 0.3,
-    );
-
-    _cameraController = CameraController(
-      _activeCamera!,
-      ResolutionPreset.medium,
-      enableAudio: false,
-      imageFormatGroup: Platform.isAndroid
-          ? ImageFormatGroup.yuv420
-          : ImageFormatGroup.bgra8888,
-    );
-
-    await _cameraController!.initialize();
-
-    if (mounted) {
-      final prev = _cameraController!.value.previewSize!;
-      // previewSize on Android is always landscape (width > height).
-      // Swap to get portrait dimensions.
-      _sensorSize = Size(prev.height, prev.width);
-      setState(() {});
-      _cameraController!.startImageStream(_processFrame);
+    try {
+      await tflite.loadModel();
+      handLandmarker = _createHandLandmarker();
+      await initCamera();
+    } catch (e, stackTrace) {
+      debugPrint('Initialization error: $e\n$stackTrace');
+      _updatePrediction('Failed to initialize hand sign recognition.');
     }
   }
 
-  void _processFrame(CameraImage image) {
-    if (_isProcessing || _handPlugin == null) return;
-    _isProcessing = true;
-
+  HandLandmarkerPlugin _createHandLandmarker() {
     try {
-      List<Hand> hands = [];
+      return HandLandmarkerPlugin.create(
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        delegate: HandLandmarkerDelegate.gpu,
+      );
+    } catch (e) {
+      debugPrint('GPU hand landmarker init failed, falling back to CPU: $e');
+      return HandLandmarkerPlugin.create(
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        delegate: HandLandmarkerDelegate.cpu,
+      );
+    }
+  }
 
-      final rotationsToTry =
-          _isFrontCamera ? [270, 90, 0, 180] : [90, 270, 0, 180];
+  Future<void> initCamera() async {
+    final cameras = await availableCameras();
+    final selectedCamera = cameras.firstWhere(
+      (camera) => camera.lensDirection == CameraLensDirection.front,
+      orElse: () => cameras.first,
+    );
 
-      for (final rotation in rotationsToTry) {
-        try {
-          final result = _handPlugin!.detect(image, rotation);
-          if (result.isNotEmpty) {
-            hands = result;
-            break;
-          }
-        } catch (_) {}
+    final cameraController = CameraController(
+      selectedCamera,
+      ResolutionPreset.medium,
+      enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.yuv420,
+    );
+
+    await cameraController.initialize();
+    await cameraController.setFocusMode(FocusMode.auto).catchError((_) {});
+    await cameraController
+        .setExposureMode(ExposureMode.auto)
+        .catchError((_) {});
+    controller = cameraController;
+    await cameraController.startImageStream(_processCameraImage);
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _updatePrediction(String newPrediction) {
+    if (!mounted || prediction == newPrediction) {
+      return;
+    }
+
+    setState(() {
+      prediction = newPrediction;
+    });
+  }
+
+  void _setProcessing(bool value) {
+    if (isProcessing == value) {
+      return;
+    }
+
+    isProcessing = value;
+  }
+
+  void _setDetectedLetter(String value) {
+    if (!mounted || detectedLetter == value) {
+      return;
+    }
+
+    setState(() {
+      detectedLetter = value;
+    });
+  }
+
+  void _appendRecognizedLetter(String value) {
+    if (!mounted) {
+      recognizedText += value;
+      return;
+    }
+
+    setState(() {
+      recognizedText += value;
+    });
+  }
+
+  void _clearResult() {
+    _clearPredictionState();
+
+    if (!mounted) {
+      detectedLetter = '--';
+      recognizedText = '';
+      prediction = 'Result cleared. $_idlePrompt';
+      return;
+    }
+
+    setState(() {
+      detectedLetter = '--';
+      recognizedText = '';
+      prediction = 'Result cleared. $_idlePrompt';
+    });
+  }
+
+  void _clearPredictionState() {
+    _recentPredictions.clear();
+    _recentLandmarkFrames.clear();
+    _lockedLetter = null;
+    _pendingLetter = null;
+    _preferredLandmarkCandidateName = null;
+    _pendingLetterFrames = 0;
+    _framesWithoutHand = 0;
+  }
+
+  void _clearPredictionWindow() {
+    _recentPredictions.clear();
+  }
+
+  void _resetPendingLetter() {
+    _pendingLetter = null;
+    _pendingLetterFrames = 0;
+  }
+
+  void _resetRecognitionSession({bool resetLock = false}) {
+    _clearPredictionWindow();
+    _resetPendingLetter();
+    _recentLandmarkFrames.clear();
+    if (resetLock) {
+      _lockedLetter = null;
+    }
+  }
+
+  void _handlePrediction(PredictionResult result) {
+    _framesWithoutHand = 0;
+
+    if (_enforceDynamicMotion &&
+        _isDynamicLetter(result.label) &&
+        !_hasRequiredDynamicMotion(result.label)) {
+      _clearPredictionWindow();
+      _resetPendingLetter();
+      _setDetectedLetter('--');
+      _updatePrediction(_dynamicSignMessage);
+      return;
+    }
+
+    final liveLabel = result.isTargetLetter ? result.label.toUpperCase() : '--';
+    _setDetectedLetter(liveLabel);
+
+    if (!result.isTargetLetter ||
+        result.confidence < _minimumPredictionConfidence) {
+      _clearPredictionWindow();
+      _resetPendingLetter();
+      _updatePrediction(
+        result.isTargetLetter ? 'Hold $liveLabel steady' : 'No confident match',
+      );
+      return;
+    }
+
+    _recentPredictions.add(result);
+    if (_recentPredictions.length > _predictionWindowSize) {
+      _recentPredictions.removeAt(0);
+    }
+
+    final stableResult = _getStablePrediction();
+    if (stableResult == null) {
+      _updatePrediction('Stabilizing $liveLabel...');
+      return;
+    }
+
+    final label = stableResult.label.toUpperCase();
+    _setDetectedLetter(label);
+
+    if (_lockedLetter == null) {
+      _commitLetter(label, stableResult.confidence);
+      return;
+    }
+
+    if (_lockedLetter == label) {
+      _resetPendingLetter();
+      _updatePrediction('Detected letter: $label');
+      return;
+    }
+
+    if (_pendingLetter == label) {
+      _pendingLetterFrames++;
+    } else {
+      _pendingLetter = label;
+      _pendingLetterFrames = 1;
+    }
+
+    if (_pendingLetterFrames < _requiredPoseChangeFrames) {
+      _updatePrediction('New letter $label detected. Hold to confirm.');
+      return;
+    }
+
+    _commitLetter(label, stableResult.confidence);
+  }
+
+  void _commitLetter(String label, double confidence) {
+    _setDetectedLetter(label);
+    _appendRecognizedLetter(label);
+    _lockedLetter = label;
+    _clearPredictionWindow();
+    _resetPendingLetter();
+    _updatePrediction(
+      'Added letter: $label (${(confidence * 100).toStringAsFixed(1)}%)',
+    );
+  }
+
+  PredictionResult? _getStablePrediction() {
+    if (_recentPredictions.length < _minimumStableVotes) {
+      return null;
+    }
+
+    final counts = <String, int>{};
+    final confidenceTotals = <String, double>{};
+    final weightedScores = <String, double>{};
+    final weightedConfidenceTotals = <String, double>{};
+    final totalWeights = <String, double>{};
+    final bestResults = <String, PredictionResult>{};
+    final weightOffset = _stabilityWeights.length - _recentPredictions.length;
+
+    for (var index = 0; index < _recentPredictions.length; index++) {
+      final result = _recentPredictions[index];
+      final label = result.label.toUpperCase();
+      final weight = _stabilityWeights[weightOffset + index];
+
+      counts[label] = (counts[label] ?? 0) + 1;
+      confidenceTotals[label] =
+          (confidenceTotals[label] ?? 0.0) + result.confidence;
+      weightedScores[label] =
+          (weightedScores[label] ?? 0.0) + (result.confidence * weight);
+      weightedConfidenceTotals[label] =
+          (weightedConfidenceTotals[label] ?? 0.0) +
+          (result.confidence * weight);
+      totalWeights[label] = (totalWeights[label] ?? 0.0) + weight;
+
+      final bestResult = bestResults[label];
+      if (bestResult == null || result.confidence > bestResult.confidence) {
+        bestResults[label] = result;
+      }
+    }
+
+    String? dominantLabel;
+    var dominantVotes = 0;
+    var dominantAverageConfidence = 0.0;
+    var dominantScore = 0.0;
+    var runnerUpScore = 0.0;
+
+    for (final entry in weightedScores.entries) {
+      final label = entry.key;
+      final score = entry.value;
+      final votes = counts[label] ?? 0;
+      final averageConfidence =
+          (weightedConfidenceTotals[label] ?? 0.0) /
+          (totalWeights[label] ?? 1.0);
+
+      if (dominantLabel == null ||
+          score > dominantScore ||
+          (score == dominantScore &&
+              averageConfidence > dominantAverageConfidence)) {
+        runnerUpScore = dominantScore;
+        dominantLabel = label;
+        dominantVotes = votes;
+        dominantAverageConfidence = averageConfidence;
+        dominantScore = score;
+      } else if (score > runnerUpScore) {
+        runnerUpScore = score;
+      }
+    }
+
+    if (dominantLabel == null) {
+      return null;
+    }
+
+    final stableRatio = dominantVotes / _recentPredictions.length;
+    if (dominantVotes < _minimumStableVotes ||
+        stableRatio < _minimumStableRatio ||
+        dominantScore < _minimumStableScore ||
+        (dominantScore - runnerUpScore) < _minimumScoreMargin) {
+      return null;
+    }
+
+    final representative = bestResults[dominantLabel]!;
+    return PredictionResult(
+      index: representative.index,
+      label: dominantLabel,
+      confidence: dominantAverageConfidence,
+      isTargetLetter: representative.isTargetLetter,
+    );
+  }
+
+  bool _isDynamicLetter(String label) {
+    final normalized = label.toUpperCase();
+    return normalized == 'J' || normalized == 'Z';
+  }
+
+  void _recordLandmarkFrame(List<Offset> landmarks) {
+    _recentLandmarkFrames.add(List<Offset>.from(landmarks, growable: false));
+    if (_recentLandmarkFrames.length > _dynamicMotionHistoryLength) {
+      _recentLandmarkFrames.removeAt(0);
+    }
+  }
+
+  double _calculateRelativeTipMotion(int landmarkIndex) {
+    if (_recentLandmarkFrames.length < 2) {
+      return 0.0;
+    }
+
+    final relativePoints = _recentLandmarkFrames
+        .map((frame) {
+          final wrist = frame.first;
+          return frame[landmarkIndex] - wrist;
+        })
+        .toList(growable: false);
+
+    var minX = relativePoints.first.dx;
+    var maxX = relativePoints.first.dx;
+    var minY = relativePoints.first.dy;
+    var maxY = relativePoints.first.dy;
+    var pathLength = 0.0;
+
+    for (var i = 1; i < relativePoints.length; i++) {
+      final current = relativePoints[i];
+      final previous = relativePoints[i - 1];
+      final delta = current - previous;
+      pathLength += delta.distance;
+
+      if (current.dx < minX) {
+        minX = current.dx;
+      }
+      if (current.dx > maxX) {
+        maxX = current.dx;
+      }
+      if (current.dy < minY) {
+        minY = current.dy;
+      }
+      if (current.dy > maxY) {
+        maxY = current.dy;
+      }
+    }
+
+    final horizontalSpan = maxX - minX;
+    final verticalSpan = maxY - minY;
+    final span = horizontalSpan > verticalSpan ? horizontalSpan : verticalSpan;
+    return pathLength > span ? pathLength : span;
+  }
+
+  bool _hasRequiredDynamicMotion(String label) {
+    if (!_enforceDynamicMotion) {
+      return true;
+    }
+
+    switch (label.toUpperCase()) {
+      case 'J':
+        return _calculateRelativeTipMotion(20) >= _dynamicMotionThreshold;
+      case 'Z':
+        return _calculateRelativeTipMotion(8) >= _dynamicMotionThreshold;
+      default:
+        return true;
+    }
+  }
+
+  PredictionResult? _buildConsensusPrediction({
+    required Map<String, double> scoreTotals,
+    required Map<String, double> confidenceTotals,
+    required Map<String, int> supportCounts,
+    required Map<String, PredictionResult> bestResults,
+  }) {
+    String? selectedLabel;
+    var selectedScore = 0.0;
+    var selectedAverageConfidence = 0.0;
+    var selectedSupport = 0;
+
+    for (final entry in scoreTotals.entries) {
+      final label = entry.key;
+      final score = entry.value;
+      final support = supportCounts[label] ?? 0;
+      if (support == 0) {
+        continue;
       }
 
-      if (hands.isEmpty) {
-        if (mounted) {
-          setState(() {
-            _detectedSign = '...';
-            _landmarkPoints = [];
-            _handBoundingBox = null;
-          });
+      final averageConfidence = (confidenceTotals[label] ?? 0.0) / support;
+      if (selectedLabel == null ||
+          score > selectedScore ||
+          (score == selectedScore &&
+              averageConfidence > selectedAverageConfidence) ||
+          (score == selectedScore &&
+              averageConfidence == selectedAverageConfidence &&
+              support > selectedSupport)) {
+        selectedLabel = label;
+        selectedScore = score;
+        selectedAverageConfidence = averageConfidence;
+        selectedSupport = support;
+      }
+    }
+
+    if (selectedLabel == null) {
+      return null;
+    }
+
+    final representative = bestResults[selectedLabel]!;
+    return PredictionResult(
+      index: representative.index,
+      label: selectedLabel,
+      confidence: selectedAverageConfidence,
+      isTargetLetter: representative.isTargetLetter,
+    );
+  }
+
+  PredictionResult? _tryFastPrediction(List<double> output) {
+    final topOverall = tflite.getTopPrediction(output, lettersOnly: false);
+    if (topOverall == null || !topOverall.isTargetLetter) {
+      return null;
+    }
+
+    final rankedLetters = tflite.getRankedPredictions(
+      output,
+      topK: 2,
+      lettersOnly: true,
+    );
+    if (rankedLetters.isEmpty) {
+      return null;
+    }
+
+    final topLetter = rankedLetters.first;
+    final runnerUpConfidence = rankedLetters.length > 1
+        ? rankedLetters[1].confidence
+        : 0.0;
+    final margin = topLetter.confidence - runnerUpConfidence;
+
+    if (topLetter.confidence < _fastPathConfidence ||
+        margin < _fastPathMargin) {
+      return null;
+    }
+
+    return topLetter;
+  }
+
+  double _predictionMargin(List<double> output) {
+    final ranked = tflite.getRankedPredictions(output, topK: 2);
+    if (ranked.isEmpty) {
+      return 0.0;
+    }
+
+    final runnerUpConfidence = ranked.length > 1 ? ranked[1].confidence : 0.0;
+    return ranked.first.confidence - runnerUpConfidence;
+  }
+
+  List<HandFeatureCandidate> _prioritizeLandmarkCandidates(
+    List<HandFeatureCandidate> candidates,
+  ) {
+    final preferredName = _preferredLandmarkCandidateName;
+    if (preferredName == null) {
+      return candidates;
+    }
+
+    final prioritized = List<HandFeatureCandidate>.from(candidates);
+    prioritized.sort((left, right) {
+      if (left.name == preferredName) {
+        return -1;
+      }
+      if (right.name == preferredName) {
+        return 1;
+      }
+      return 0;
+    });
+    return List<HandFeatureCandidate>.unmodifiable(prioritized);
+  }
+
+  _LandmarkCandidatePrediction _evaluateLandmarkCandidate(
+    HandFeatureCandidate candidate,
+  ) {
+    final output = tflite.runModel(candidate.vector);
+    final prediction = tflite.getPredictionResult(output);
+    final margin = _predictionMargin(output);
+
+    return _LandmarkCandidatePrediction(
+      candidateName: candidate.name,
+      weight: candidate.weight,
+      output: output,
+      prediction: prediction,
+      margin: margin,
+    );
+  }
+
+  double _landmarkCandidateScore(_LandmarkCandidatePrediction candidate) {
+    var score = candidate.prediction.confidence + (candidate.margin * 0.85);
+    score += candidate.weight * 0.05;
+    if (candidate.candidateName == _preferredLandmarkCandidateName) {
+      score += 0.04;
+    }
+    return score;
+  }
+
+  PredictionResult _resolveCandidatePrediction(
+    List<_WeightedModelOutput> candidateOutputs,
+  ) {
+    if (candidateOutputs.isEmpty) {
+      return const PredictionResult(
+        index: -1,
+        label: 'Unknown',
+        confidence: 0.0,
+        isTargetLetter: false,
+      );
+    }
+
+    final primaryOutput = candidateOutputs.first.output;
+    final fastPrediction = _tryFastPrediction(primaryOutput);
+    if (fastPrediction != null) {
+      return fastPrediction;
+    }
+
+    final scoreTotals = <String, double>{};
+    final supportCounts = <String, int>{};
+    final confidenceTotals = <String, double>{};
+    final bestResults = <String, PredictionResult>{};
+    var suppressedCandidateCount = 0;
+
+    for (final candidateOutput in candidateOutputs) {
+      final output = candidateOutput.output;
+      final topOverall = tflite.getTopPrediction(output, lettersOnly: false);
+      final rankedCandidates = tflite.getRankedPredictions(
+        output,
+        topK: _rankWeights.length,
+      );
+      final bestLetter = rankedCandidates.isEmpty
+          ? null
+          : rankedCandidates.first;
+
+      final shouldSuppressLetterVote =
+          topOverall != null &&
+          !topOverall.isTargetLetter &&
+          topOverall.confidence >= _minimumNonLetterConfidence &&
+          (bestLetter == null ||
+              topOverall.confidence >=
+                  (bestLetter.confidence + _nonLetterSuppressionMargin));
+
+      if (shouldSuppressLetterVote) {
+        suppressedCandidateCount++;
+        continue;
+      }
+
+      for (var rank = 0; rank < rankedCandidates.length; rank++) {
+        final candidate = rankedCandidates[rank];
+        final label = candidate.label.toUpperCase();
+        final rankWeight = rank < _rankWeights.length
+            ? _rankWeights[rank]
+            : _rankWeights.last;
+        final weight = rankWeight * candidateOutput.weight;
+
+        scoreTotals[label] =
+            (scoreTotals[label] ?? 0.0) + (candidate.confidence * weight);
+        supportCounts[label] = (supportCounts[label] ?? 0) + 1;
+        confidenceTotals[label] =
+            (confidenceTotals[label] ?? 0.0) + candidate.confidence;
+
+        final bestResult = bestResults[label];
+        if (bestResult == null ||
+            candidate.confidence > bestResult.confidence) {
+          bestResults[label] = candidate;
         }
-        _isProcessing = false;
+      }
+    }
+
+    final bestOverall = _buildConsensusPrediction(
+      scoreTotals: scoreTotals,
+      confidenceTotals: confidenceTotals,
+      supportCounts: supportCounts,
+      bestResults: bestResults,
+    );
+
+    if (bestOverall == null) {
+      return const PredictionResult(
+        index: -1,
+        label: 'Unknown',
+        confidence: 0.0,
+        isTargetLetter: false,
+      );
+    }
+
+    if (suppressedCandidateCount >= candidateOutputs.length) {
+      return const PredictionResult(
+        index: -1,
+        label: 'Unknown',
+        confidence: 0.0,
+        isTargetLetter: false,
+      );
+    }
+
+    return bestOverall;
+  }
+
+  PredictionResult _runBestImagePrediction({
+    required CameraImage image,
+    required List<Landmark> handLandmarks,
+    required int rotationDegrees,
+    required int inputWidth,
+    required int inputHeight,
+  }) {
+    final candidateInputs = detector.buildImageCandidates(
+      cameraImage: image,
+      landmarks: handLandmarks,
+      rotationDegrees: rotationDegrees,
+      inputWidth: inputWidth,
+      inputHeight: inputHeight,
+    );
+    final candidateOutputs = <_WeightedModelOutput>[
+      _WeightedModelOutput(
+        output: tflite.runImageModel(candidateInputs.first.tensor),
+        weight: candidateInputs.first.weight,
+      ),
+    ];
+
+    for (var index = 1; index < candidateInputs.length; index++) {
+      final candidate = candidateInputs[index];
+      candidateOutputs.add(
+        _WeightedModelOutput(
+          output: tflite.runImageModel(candidate.tensor),
+          weight: candidate.weight,
+        ),
+      );
+    }
+
+    return _resolveCandidatePrediction(candidateOutputs);
+  }
+
+  PredictionResult _runBestLandmarkPrediction({
+    required List<Landmark> handLandmarks,
+    required int expectedInputLength,
+  }) {
+    final candidateInputs = _prioritizeLandmarkCandidates(
+      detector.buildLandmarkCandidates(
+        landmarks: handLandmarks,
+        expectedInputLength: expectedInputLength,
+      ),
+    );
+
+    _LandmarkCandidatePrediction? bestCandidate;
+    var bestScore = double.negativeInfinity;
+
+    for (var index = 0; index < candidateInputs.length; index++) {
+      final candidate = _evaluateLandmarkCandidate(candidateInputs[index]);
+      if (!candidate.prediction.isTargetLetter) {
+        continue;
+      }
+
+      final score = _landmarkCandidateScore(candidate);
+      if (score > bestScore) {
+        bestScore = score;
+        bestCandidate = candidate;
+      }
+
+      if (index == 0 &&
+          candidate.prediction.confidence >= _fastPathConfidence &&
+          candidate.margin >= _fastPathMargin) {
+        _preferredLandmarkCandidateName = candidate.candidateName;
+        return candidate.prediction;
+      }
+    }
+
+    if (bestCandidate == null) {
+      return const PredictionResult(
+        index: -1,
+        label: 'Unknown',
+        confidence: 0.0,
+        isTargetLetter: false,
+      );
+    }
+
+    if (bestCandidate.prediction.confidence >= _minimumPredictionConfidence) {
+      _preferredLandmarkCandidateName = bestCandidate.candidateName;
+    }
+
+    return bestCandidate.prediction;
+  }
+
+  PredictionResult _runBestPrediction({
+    required CameraImage image,
+    required List<Hand> hands,
+    required int rotationDegrees,
+  }) {
+    final handLandmarks = hands.first.landmarks;
+
+    if (tflite.expectsImageInput) {
+      final inputWidth = tflite.inputWidth;
+      final inputHeight = tflite.inputHeight;
+      final inputChannels = tflite.inputChannels;
+      if (inputWidth == null || inputHeight == null || inputChannels != 3) {
+        throw UnsupportedError(
+          'Expected an RGB image model, got input shape ${tflite.inputShape}.',
+        );
+      }
+
+      return _runBestImagePrediction(
+        image: image,
+        handLandmarks: handLandmarks,
+        rotationDegrees: rotationDegrees,
+        inputWidth: inputWidth,
+        inputHeight: inputHeight,
+      );
+    }
+
+    final expectedInputLength = tflite.expectedInputLength;
+    if (expectedInputLength == null) {
+      throw UnsupportedError(
+        'Unable to read model input shape ${tflite.inputShape}.',
+      );
+    }
+
+    return _runBestLandmarkPrediction(
+      handLandmarks: handLandmarks,
+      expectedInputLength: expectedInputLength,
+    );
+  }
+
+  void _handleNoHandDetected() {
+    _recentLandmarkFrames.clear();
+    _clearPredictionWindow();
+    _resetPendingLetter();
+    _framesWithoutHand++;
+
+    if (_framesWithoutHand >= _requiredNoHandFramesToReset) {
+      _lockedLetter = null;
+      _setDetectedLetter('--');
+    }
+
+    _updatePrediction('No hand detected');
+  }
+
+  List<Hand> _detectHands(
+    CameraImage image,
+    int rotationDegrees,
+    HandLandmarkerPlugin landmarker,
+  ) {
+    return landmarker.detect(image, rotationDegrees);
+  }
+
+  int _getImageRotation(CameraController cameraController) {
+    final orientation =
+        cameraController.value.previewPauseOrientation ??
+        cameraController.value.lockedCaptureOrientation ??
+        cameraController.value.deviceOrientation;
+    int deviceRotation;
+    switch (orientation) {
+      case DeviceOrientation.portraitUp:
+        deviceRotation = 0;
+        break;
+      case DeviceOrientation.landscapeLeft:
+        deviceRotation = 90;
+        break;
+      case DeviceOrientation.portraitDown:
+        deviceRotation = 180;
+        break;
+      case DeviceOrientation.landscapeRight:
+        deviceRotation = 270;
+        break;
+    }
+
+    final sensorOrientation = cameraController.description.sensorOrientation;
+    if (cameraController.description.lensDirection ==
+        CameraLensDirection.front) {
+      return (sensorOrientation + deviceRotation) % 360;
+    }
+
+    return (sensorOrientation - deviceRotation + 360) % 360;
+  }
+
+  Size _getPreviewLayoutSize(CameraController cameraController) {
+    final previewSize = cameraController.value.previewSize;
+    if (previewSize == null) {
+      return const Size(1, 1);
+    }
+
+    final orientation =
+        cameraController.value.previewPauseOrientation ??
+        cameraController.value.lockedCaptureOrientation ??
+        cameraController.value.deviceOrientation;
+    final isLandscape =
+        orientation == DeviceOrientation.landscapeLeft ||
+        orientation == DeviceOrientation.landscapeRight;
+
+    return isLandscape
+        ? Size(previewSize.width, previewSize.height)
+        : Size(previewSize.height, previewSize.width);
+  }
+
+  void _processCameraImage(CameraImage image) {
+    final cameraController = controller;
+    final landmarker = handLandmarker;
+
+    if (cameraController == null ||
+        !cameraController.value.isInitialized ||
+        landmarker == null) {
+      return;
+    }
+
+    frameCount++;
+    final now = DateTime.now();
+    final lastProcessingStartedAt = _lastProcessingStartedAt;
+    if (frameCount % _processEveryNthFrame != 0 ||
+        isProcessing ||
+        (lastProcessingStartedAt != null &&
+            now.difference(lastProcessingStartedAt) <
+                _minimumProcessingInterval)) {
+      return;
+    }
+
+    _lastProcessingStartedAt = now;
+    _setProcessing(true);
+    final rotationDegrees = _getImageRotation(cameraController);
+
+    List<Hand> hands;
+    try {
+      hands = _detectHands(image, rotationDegrees, landmarker);
+    } catch (e, stackTrace) {
+      debugPrint('Hand detection error: $e\n$stackTrace');
+      _resetRecognitionSession();
+      _updatePrediction('Hand detector error: ${e.toString()}');
+      _setProcessing(false);
+      return;
+    }
+
+    try {
+      if (hands.isEmpty) {
+        _handleNoHandDetected();
         return;
       }
 
-      final hand = hands.first;
-      final landmarks = _extractLandmarksFlat(hand);
-      final sign =
-          _signDetector.isReady ? _signDetector.predict(landmarks) : '?';
+      final handLandmarks = hands.first.landmarks;
+      final landmarks = handLandmarks
+          .map((landmark) => Offset(landmark.x, landmark.y))
+          .toList(growable: false);
 
-      // Mirror x for front camera to match the mirrored preview
-      final points = hand.landmarks.map((lm) {
-        final dx = _isFrontCamera ? (1.0 - lm.x) : lm.x;
-        return Offset(dx, lm.y);
-      }).toList();
-
-      // Bounding box in normalised [0,1] space
-      double minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0;
-      for (final p in points) {
-        if (p.dx < minX) minX = p.dx;
-        if (p.dy < minY) minY = p.dy;
-        if (p.dx > maxX) maxX = p.dx;
-        if (p.dy > maxY) maxY = p.dy;
+      if (handLandmarks.length != HandSignDetector.expectedLandmarkCount) {
+        _resetRecognitionSession();
+        _updatePrediction('Invalid hand data');
+        return;
       }
-      const pad = 0.04;
-      final bbox = Rect.fromLTRB(
-        (minX - pad).clamp(0.0, 1.0),
-        (minY - pad).clamp(0.0, 1.0),
-        (maxX + pad).clamp(0.0, 1.0),
-        (maxY + pad).clamp(0.0, 1.0),
+
+      _recordLandmarkFrame(landmarks);
+      final result = _runBestPrediction(
+        image: image,
+        hands: hands,
+        rotationDegrees: rotationDegrees,
       );
-
-      if (mounted) {
-        setState(() {
-          _landmarkPoints = points;
-          _handBoundingBox = bbox;
-          _detectedSign = sign;
-
-          if (sign != '?' && sign != '...') {
-            if (_signHistory.isEmpty || _signHistory.last != sign) {
-              _signHistory.add(sign);
-              if (_signHistory.length > 20) _signHistory.removeAt(0);
-            }
-            if (_lastAnimatedSign != sign) {
-              _lastAnimatedSign = sign;
-              _signController.forward(from: 0);
-            }
-          }
-        });
-      }
-    } catch (_) {}
-
-    _isProcessing = false;
-  }
-
-  List<double> _extractLandmarksFlat(Hand hand) {
-    final result = <double>[];
-    for (final lm in hand.landmarks) {
-      result.add(lm.x);
-      result.add(lm.y);
-      result.add(lm.z);
+      _handlePrediction(result);
+    } catch (e, stackTrace) {
+      debugPrint('Classification error: $e\n$stackTrace');
+      _resetRecognitionSession();
+      _updatePrediction('Classification error: ${e.toString()}');
+    } finally {
+      _setProcessing(false);
     }
-    while (result.length < 63) result.add(0.0);
-    return result.take(63).toList();
-  }
-
-  void _clearHistory() {
-    setState(() => _signHistory.clear());
-    _signDetector.reset();
   }
 
   @override
   void dispose() {
-    _pulseController.dispose();
-    _signController.dispose();
-    _cameraController?.stopImageStream();
-    _cameraController?.dispose();
-    _signDetector.dispose();
+    final cameraController = controller;
+    if (cameraController != null) {
+      if (cameraController.value.isStreamingImages) {
+        unawaited(cameraController.stopImageStream().catchError((Object _) {}));
+      }
+      unawaited(cameraController.dispose());
+    }
+
+    handLandmarker?.dispose();
+    tflite.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isReady =
-        _cameraController != null && _cameraController!.value.isInitialized;
-    final sentence = _signHistory.join(' ');
+    final cameraController = controller;
+    final isLive = cameraController?.value.isInitialized == true;
+
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('AI Kam')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              prediction,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 18),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (cameraController == null || !cameraController.value.isInitialized) {
+      final isStarting = prediction == 'Initializing hand sign detector...';
+      return Scaffold(
+        appBar: AppBar(title: const Text('AI Kam')),
+        body: Center(
+          child: isStarting
+              ? const CircularProgressIndicator()
+              : Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    prediction,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 18),
+                  ),
+                ),
+        ),
+      );
+    }
+
+    final previewLayout = _getPreviewLayoutSize(cameraController);
+    final previewWidth = previewLayout.width;
+    final previewHeight = previewLayout.height;
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: isReady ? _buildBody(sentence) : _buildLoading(),
-    );
-  }
-
-  Widget _buildLoading() {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      body: Stack(
         children: [
-          CircularProgressIndicator(color: Color(0xFF00E676)),
-          SizedBox(height: 16),
-          Text('Initializing camera…',
-              style: TextStyle(color: Colors.white54, fontSize: 14)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBody(String sentence) {
-    return Stack(
-      children: [
-        // ── CAMERA PREVIEW ──────────────────────────────────────────
-        Positioned.fill(
-          child: FittedBox(
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: _cameraController!.value.previewSize!.height,
-              height: _cameraController!.value.previewSize!.width,
-              child: CameraPreview(_cameraController!),
-            ),
-          ),
-        ),
-
-        // ── HAND OVERLAY ────────────────────────────────────────────
-        // LayoutBuilder gives us the real screen size so the painter can
-        // replicate the exact BoxFit.cover scale + offset.
-        if (_landmarkPoints.length == 21)
           Positioned.fill(
-            child: LayoutBuilder(
-              builder: (_, constraints) => CustomPaint(
-                painter: HandOverlayPainter(
-                  points: _landmarkPoints,
-                  boundingBox: _handBoundingBox,
-                  sign: _detectedSign,
-                  sensorSize: _sensorSize,
-                  screenSize: Size(
-                    constraints.maxWidth,
-                    constraints.maxHeight,
-                  ),
+            child: ClipRect(
+              child: FittedBox(
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                child: SizedBox(
+                  width: previewWidth,
+                  height: previewHeight,
+                  child: CameraPreview(cameraController),
                 ),
               ),
             ),
           ),
-
-        // ── DARK GRADIENT HEADER ────────────────────────────────────
-        Positioned(
-          top: 0, left: 0, right: 0,
-          child: Container(
-            height: 130,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.black87, Colors.transparent],
-              ),
-            ),
-          ),
-        ),
-
-        // ── DARK GRADIENT FOOTER ────────────────────────────────────
-        Positioned(
-          bottom: 0, left: 0, right: 0,
-          child: Container(
-            height: 220,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Colors.black87, Colors.transparent],
-              ),
-            ),
-          ),
-        ),
-
-        // ── TOP BAR ─────────────────────────────────────────────────
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 12,
-          left: 16,
-          right: 16,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _circleButton(
-                icon: Icons.arrow_back_ios_new_rounded,
-                onTap: () => Navigator.of(context).pop(),
-              ),
-              const Column(
+          Positioned.fill(
+            child: SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+              child: Column(
                 children: [
-                  Text('AI Kam',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                      )),
-                  Text('Sign Language Detector',
-                      style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 11,
-                          letterSpacing: 0.5)),
-                ],
-              ),
-              ScaleTransition(
-                scale: _signAnim,
-                child: AnimatedBuilder(
-                  animation: _pulseAnim,
-                  builder: (_, child) => Transform.scale(
-                    scale: _landmarkPoints.isNotEmpty ? _pulseAnim.value : 1.0,
-                    child: child,
-                  ),
-                  child: Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _landmarkPoints.isNotEmpty
-                          ? const Color(0xFF00E676).withOpacity(0.15)
-                          : Colors.white12,
-                      border: Border.all(
-                        color: _landmarkPoints.isNotEmpty
-                            ? const Color(0xFF00E676)
-                            : Colors.white24,
-                        width: 2,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        _detectedSign == '...' ? '?' : _detectedSign,
-                        style: TextStyle(
-                          color: _landmarkPoints.isNotEmpty
-                              ? const Color(0xFF00E676)
-                              : Colors.white38,
-                          fontSize: _detectedSign.length > 1 ? 14 : 22,
-                          fontWeight: FontWeight.w900,
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          isLive ? 'Live' : 'Ready',
+                          style: const TextStyle(color: Colors.white),
                         ),
                       ),
-                    ),
+                      const Spacer(),
+                      ElevatedButton.icon(
+                        onPressed: _clearResult,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.clear),
+                        label: const Text('Clear'),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // ── NO HAND HINT ─────────────────────────────────────────────
-        if (_landmarkPoints.isEmpty)
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: const [
-                Icon(Icons.back_hand_outlined,
-                    color: Colors.white24, size: 48),
-                SizedBox(height: 10),
-                Text('Show your hand to the camera',
-                    style:
-                        TextStyle(color: Colors.white38, fontSize: 15)),
-              ],
-            ),
-          ),
-
-        // ── SENTENCE OUTPUT ──────────────────────────────────────────
-        Positioned(
-          bottom: 110,
-          left: 16,
-          right: 16,
-          child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.55),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Container(
-                    width: 6,
-                    height: 6,
+                  const Spacer(),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    width: 180,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 18,
+                    ),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _landmarkPoints.isNotEmpty
-                          ? const Color(0xFF00E676)
-                          : Colors.white24,
+                      color: Colors.black.withOpacity(0.72),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Colors.greenAccent.withOpacity(0.4),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Detected Letter',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          detectedLetter,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 52,
+                            color: Colors.greenAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  const Text('Live Translation',
-                      style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 11,
-                          letterSpacing: 0.8)),
-                ]),
-                const SizedBox(height: 8),
-                Text(
-                  sentence.isEmpty ? '—' : sentence,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // ── SIGN CHIPS ───────────────────────────────────────────────
-        Positioned(
-          bottom: 68,
-          left: 16,
-          right: 16,
-          child: SizedBox(
-            height: 36,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: _signHistory.length,
-              itemBuilder: (_, i) {
-                final isLast = i == _signHistory.length - 1;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.only(right: 6),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isLast
-                        ? const Color(0xFF00E676).withOpacity(0.2)
-                        : Colors.white12,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isLast
-                          ? const Color(0xFF00E676).withOpacity(0.6)
-                          : Colors.transparent,
+                  const SizedBox(height: 12),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.7),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Result',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          recognizedText.isEmpty ? _idlePrompt : recognizedText,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          prediction,
+                          style: const TextStyle(
+                            color: Colors.greenAccent,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Text(
-                    _signHistory[i],
-                    style: TextStyle(
-                      color: isLast
-                          ? const Color(0xFF00E676)
-                          : Colors.white70,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                );
-              },
+                ],
+              ),
             ),
           ),
-        ),
-
-        // ── BOTTOM CONTROLS ──────────────────────────────────────────
-        Positioned(
-          bottom: 18,
-          left: 0,
-          right: 0,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _labeledButton(
-                  icon: Icons.delete_sweep_rounded,
-                  label: 'Clear',
-                  onTap: _clearHistory),
-              _labeledButton(
-                  icon: Icons.flip_camera_ios_rounded,
-                  label: 'Flip',
-                  onTap: _flipCamera),
-              _labeledButton(
-                  icon: Icons.info_outline_rounded,
-                  label: 'Info',
-                  onTap: _showInfo),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Actions ──────────────────────────────────────────────────────
-
-  Future<void> _flipCamera() async {
-    final cameras = await availableCameras();
-    if (cameras.length < 2) return;
-
-    await _cameraController?.stopImageStream();
-    await _cameraController?.dispose();
-
-    _activeCamera = cameras.firstWhere(
-      (c) => c.lensDirection !=
-          (_isFrontCamera
-              ? CameraLensDirection.front
-              : CameraLensDirection.back),
-      orElse: () => cameras.first,
-    );
-    _isFrontCamera =
-        _activeCamera!.lensDirection == CameraLensDirection.front;
-
-    _cameraController = CameraController(
-      _activeCamera!,
-      ResolutionPreset.medium,
-      enableAudio: false,
-      imageFormatGroup: Platform.isAndroid
-          ? ImageFormatGroup.yuv420
-          : ImageFormatGroup.bgra8888,
-    );
-
-    await _cameraController!.initialize();
-    if (mounted) {
-      final prev = _cameraController!.value.previewSize!;
-      _sensorSize = Size(prev.height, prev.width);
-      setState(() {});
-      _cameraController!.startImageStream(_processFrame);
-    }
-  }
-
-  void _showInfo() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A1A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text('How to use AI Kam',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold)),
-            SizedBox(height: 12),
-            Text(
-              '• Hold your hand clearly in front of the camera.\n'
-              '• Keep your hand within the green bounding box.\n'
-              '• Signs are detected automatically — no button needed.\n'
-              '• Use Clear to reset the translation.\n'
-              '• Flip to switch between front and back camera.',
-              style: TextStyle(
-                  color: Colors.white70, height: 1.8, fontSize: 14),
-            ),
-            SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _circleButton(
-      {required IconData icon, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: Colors.white12,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white24),
-        ),
-        child: Icon(icon, color: Colors.white, size: 18),
-      ),
-    );
-  }
-
-  Widget _labeledButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white12,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white24),
-            ),
-            child: Icon(icon, color: Colors.white, size: 22),
-          ),
-          const SizedBox(height: 4),
-          Text(label,
-              style:
-                  const TextStyle(color: Colors.white54, fontSize: 11)),
         ],
       ),
     );
   }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// HAND OVERLAY PAINTER
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Holds the BoxFit.cover scale factor and top-left offset.
-class _CoverTransform {
-  final double scale;
-  final Offset offset;
-  const _CoverTransform({required this.scale, required this.offset});
-}
-
-class HandOverlayPainter extends CustomPainter {
-  final List<Offset> points;   // normalised [0,1] landmark coords
-  final Rect? boundingBox;     // normalised [0,1] bounding box
-  final String sign;
-  final Size sensorSize;       // portrait-swapped sensor resolution
-  final Size screenSize;       // actual screen area
-
-  const HandOverlayPainter({
-    required this.points,
-    required this.sensorSize,
-    required this.screenSize,
-    this.boundingBox,
-    this.sign = '',
-  });
-
-  static const List<List<int>> _connections = [
-    [0, 1], [1, 2], [2, 3], [3, 4],        // thumb
-    [0, 5], [5, 6], [6, 7], [7, 8],        // index
-    [0, 9], [9, 10], [10, 11], [11, 12],   // middle
-    [0, 13], [13, 14], [14, 15], [15, 16], // ring
-    [0, 17], [17, 18], [18, 19], [19, 20], // pinky
-    [5, 9], [9, 13], [13, 17],             // palm
-  ];
-
-  static const List<int> _fingertips = [4, 8, 12, 16, 20];
-
-  /// Replicates the BoxFit.cover transform:
-  /// scale so the sensor fills the screen, then centre.
-  _CoverTransform get _transform {
-    if (sensorSize.isEmpty || screenSize.isEmpty) {
-      return const _CoverTransform(scale: 1.0, offset: Offset.zero);
-    }
-    final scaleX = screenSize.width / sensorSize.width;
-    final scaleY = screenSize.height / sensorSize.height;
-    final scale = scaleX > scaleY ? scaleX : scaleY; // cover = max scale
-
-    final scaledW = sensorSize.width * scale;
-    final scaledH = sensorSize.height * scale;
-
-    // Negative offset = image extends beyond screen edges (cropped)
-    return _CoverTransform(
-      scale: scale,
-      offset: Offset(
-        (screenSize.width - scaledW) / 2.0,
-        (screenSize.height - scaledH) / 2.0,
-      ),
-    );
-  }
-
-  /// Convert a normalised landmark point → screen pixels.
-  Offset _toScreen(Offset n) {
-    final t = _transform;
-    return Offset(
-      n.dx * sensorSize.width * t.scale + t.offset.dx,
-      n.dy * sensorSize.height * t.scale + t.offset.dy,
-    );
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // ── Bounding box ────────────────────────────────────────────
-    if (boundingBox != null) {
-      final tl = _toScreen(boundingBox!.topLeft);
-      final br = _toScreen(boundingBox!.bottomRight);
-      final rect = Rect.fromLTRB(tl.dx, tl.dy, br.dx, br.dy);
-
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = const Color(0xFF00E676).withOpacity(0.08)
-          ..style = PaintingStyle.fill,
-      );
-      _drawCornerBrackets(canvas, rect);
-    }
-
-    if (points.length != 21) return;
-
-    // ── Skeleton lines ──────────────────────────────────────────
-    final linePaint = Paint()
-      ..color = const Color(0xFF00E676).withOpacity(0.80)
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
-
-    for (final c in _connections) {
-      canvas.drawLine(
-        _toScreen(points[c[0]]),
-        _toScreen(points[c[1]]),
-        linePaint,
-      );
-    }
-
-    // ── Joint dots ──────────────────────────────────────────────
-    final dotPaint = Paint()
-      ..color = Colors.white.withOpacity(0.9)
-      ..style = PaintingStyle.fill;
-
-    for (int i = 0; i < points.length; i++) {
-      if (_fingertips.contains(i) || i == 0) continue;
-      canvas.drawCircle(_toScreen(points[i]), 3.5, dotPaint);
-    }
-
-    // ── Fingertip dots (glowing green) ──────────────────────────
-    for (final i in _fingertips) {
-      final p = _toScreen(points[i]);
-      canvas.drawCircle(
-        p, 10,
-        Paint()
-          ..color = const Color(0xFF00E676).withOpacity(0.18)
-          ..style = PaintingStyle.fill,
-      );
-      canvas.drawCircle(
-        p, 5,
-        Paint()
-          ..color = const Color(0xFF00E676)
-          ..style = PaintingStyle.fill,
-      );
-    }
-
-    // ── Wrist ───────────────────────────────────────────────────
-    canvas.drawCircle(
-      _toScreen(points[0]),
-      6,
-      Paint()
-        ..color = const Color(0xFF00E676)
-        ..style = PaintingStyle.fill,
-    );
-  }
-
-  void _drawCornerBrackets(Canvas canvas, Rect rect) {
-    const len = 20.0;
-    final paint = Paint()
-      ..color = const Color(0xFF00E676)
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.square
-      ..style = PaintingStyle.stroke;
-
-    canvas.drawLine(rect.topLeft, rect.topLeft + const Offset(len, 0), paint);
-    canvas.drawLine(rect.topLeft, rect.topLeft + const Offset(0, len), paint);
-
-    canvas.drawLine(rect.topRight, rect.topRight - const Offset(len, 0), paint);
-    canvas.drawLine(rect.topRight, rect.topRight + const Offset(0, len), paint);
-
-    canvas.drawLine(rect.bottomLeft, rect.bottomLeft + const Offset(len, 0), paint);
-    canvas.drawLine(rect.bottomLeft, rect.bottomLeft - const Offset(0, len), paint);
-
-    canvas.drawLine(rect.bottomRight, rect.bottomRight - const Offset(len, 0), paint);
-    canvas.drawLine(rect.bottomRight, rect.bottomRight - const Offset(0, len), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant HandOverlayPainter old) =>
-      old.points != points ||
-      old.boundingBox != boundingBox ||
-      old.sign != sign ||
-      old.sensorSize != sensorSize ||
-      old.screenSize != screenSize;
 }
