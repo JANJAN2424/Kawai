@@ -176,6 +176,28 @@ class SignLanguageQuiz {
     this.imageUrl,
     DateTime? generatedAt,
   }) : generatedAt = generatedAt ?? DateTime.now();
+
+  SignLanguageQuiz copyWith({
+    String? id,
+    String? signDescription,
+    String? correctWord,
+    List<String>? choices,
+    String? difficulty,
+    String? language,
+    String? imageUrl,
+    DateTime? generatedAt,
+  }) {
+    return SignLanguageQuiz(
+      id: id ?? this.id,
+      signDescription: signDescription ?? this.signDescription,
+      correctWord: correctWord ?? this.correctWord,
+      choices: choices ?? this.choices,
+      difficulty: difficulty ?? this.difficulty,
+      language: language ?? this.language,
+      imageUrl: imageUrl ?? this.imageUrl,
+      generatedAt: generatedAt ?? this.generatedAt,
+    );
+  }
 }
 
 /// Sign Language Quiz Result Model

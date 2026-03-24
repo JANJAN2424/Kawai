@@ -1,19 +1,101 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 import 'package:kamai/models/flashcard_models.dart';
-import 'package:kamai/services/flux_service.dart';
 import 'dart:async';
 
+enum _FlashcardCategory { letter, number }
+
+class _FlashcardAssetItem {
+  final String id;
+  final String answer;
+  final String assetPath;
+  final _FlashcardCategory category;
+
+  const _FlashcardAssetItem({
+    required this.id,
+    required this.answer,
+    required this.assetPath,
+    required this.category,
+  });
+
+  String get questionText {
+    return category == _FlashcardCategory.letter
+        ? 'Which letter is shown?'
+        : 'Which number is shown?';
+  }
+}
+
+class _FlashcardQuiz {
+  final String id;
+  final String assetId;
+  final String questionText;
+  final String correctWord;
+  final List<String> choices;
+  final String difficulty;
+  final String language;
+  final String mediaAssetPath;
+
+  const _FlashcardQuiz({
+    required this.id,
+    required this.assetId,
+    required this.questionText,
+    required this.correctWord,
+    required this.choices,
+    required this.difficulty,
+    required this.language,
+    required this.mediaAssetPath,
+  });
+}
+
+class _DifficultyConfig {
+  final int letterStartIndex;
+  final int letterEndExclusive;
+  final int numberStart;
+  final int numberEndInclusive;
+  final int choiceCount;
+
+  const _DifficultyConfig({
+    required this.letterStartIndex,
+    required this.letterEndExclusive,
+    required this.numberStart,
+    required this.numberEndInclusive,
+    required this.choiceCount,
+  });
+}
+
+class _LeaderboardEntry {
+  final String userId;
+  final String displayName;
+  final int correctCount;
+  final int attemptCount;
+  final DateTime? lastPlayedAt;
+
+  const _LeaderboardEntry({
+    required this.userId,
+    required this.displayName,
+    required this.correctCount,
+    required this.attemptCount,
+    required this.lastPlayedAt,
+  });
+
+  double get accuracy => attemptCount == 0 ? 0.0 : correctCount / attemptCount;
+}
+
+class _LeaderboardAccumulator {
+  int correctCount = 0;
+  int attemptCount = 0;
+  DateTime? lastPlayedAt;
+
+  double get accuracy => attemptCount == 0 ? 0.0 : correctCount / attemptCount;
+}
+
 class CameraFlashcardScreen extends StatefulWidget {
-  final String? difficulty;
   final String? language; // 'ASL' or 'FSL'
 
-  const CameraFlashcardScreen({
-    super.key,
-    this.difficulty,
-    this.language,
-  });
+  const CameraFlashcardScreen({super.key, this.language});
 
   @override
   State<CameraFlashcardScreen> createState() => _CameraFlashcardScreenState();
@@ -22,105 +104,77 @@ class CameraFlashcardScreen extends StatefulWidget {
 class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   // Services and Authentication
   late FirebaseAuth _auth;
-  late FluxService _fluxService;
-  
+  final math.Random _random = math.Random();
+
   // UI State
-  List<SignLanguageQuiz> _quizzes = [];
+  List<_FlashcardQuiz> _quizzes = [];
   int _currentQuizIndex = 0;
   int _correctCount = 0;
   int _totalAttempts = 0;
   bool _isLoading = true;
   bool _showResult = false;
   bool _answered = false;
-  
+
   // Quiz State
   String? _selectedAnswer;
   late Stopwatch _timer;
   String? _selectedDifficulty;
   String? _selectedLanguage;
-
-  // Constants
-  static const String _fluxApiKey = 'bfl_WhqvUgLSsmY3CWmNEhbXSqhyaL4GTEBk';
+  String? _lastQuizAssetId;
+  late final String _sessionUserId;
+  Timer? _transitionTimer;
+  int _secondsUntilNextQuestion = 0;
+  static const int _secondsBetweenQuestions = 5;
   static const int _quizzesPerSession = 5;
 
   @override
   void initState() {
     super.initState();
     _auth = FirebaseAuth.instance;
-    _selectedDifficulty = widget.difficulty ?? 'easy';
+    _sessionUserId =
+        _auth.currentUser?.uid ??
+        'guest_${DateTime.now().millisecondsSinceEpoch}';
     _selectedLanguage = widget.language ?? 'ASL';
     _timer = Stopwatch();
 
-    if (_selectedDifficulty == null || _selectedLanguage == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _showDifficultyAndLanguageDialog();
-      });
-    } else {
-      _initializeApp();
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _showDifficultySelectionDialog();
+      }
+    });
   }
 
-  void _initializeApp() async {
+  Future<void> _initializeApp() async {
     try {
-      // Initialize Flux Service with API key
-      _fluxService = FluxService(apiKey: _fluxApiKey);
-      
       // Generate initial quizzes
       await _generateQuizzes();
     } catch (e) {
       debugPrint('Error initializing app: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
 
-  /// Generate multiple quizzes with Flux images
+  /// Generate multiple quizzes from local GIF assets.
   Future<void> _generateQuizzes() async {
     if (!mounted) return;
-    
-    setState(() => _isLoading = true);
+
+    _transitionTimer?.cancel();
+
+    setState(() {
+      _isLoading = true;
+      _showResult = false;
+      _selectedAnswer = null;
+      _answered = false;
+      _secondsUntilNextQuestion = 0;
+    });
 
     try {
-      final List<SignLanguageQuiz> generatedQuizzes = [];
-      
-      // Sample quiz data
-      final sampleQuizzes = _getSampleQuizzes();
-      
-      for (int i = 0; i < _quizzesPerSession && i < sampleQuizzes.length; i++) {
-        final quiz = sampleQuizzes[i];
-        
-        // Generate image with Flux based on the correct word
-        final imagePrompt = FluxService.createSignPrompt(
-          quiz.correctWord,
-          _selectedLanguage!,
-          _selectedDifficulty!,
-        );
-        
-        String? imageUrl;
-        try {
-          imageUrl = await _fluxService.generateSignImage(imagePrompt);
-          debugPrint('Generated image for "${quiz.correctWord}": $imageUrl');
-        } catch (e) {
-          debugPrint('Failed to generate image for "${quiz.correctWord}": $e');
-          // Continue without image if generation fails
-        }
-        
-        // Add unique ID to quiz
-        final quizWithId = SignLanguageQuiz(
-          id: '${DateTime.now().millisecondsSinceEpoch}_$i',
-          signDescription: quiz.signDescription,
-          correctWord: quiz.correctWord,
-          choices: quiz.choices,
-          difficulty: quiz.difficulty,
-          language: quiz.language,
-          imageUrl: imageUrl,
-        );
-        
-        generatedQuizzes.add(quizWithId);
-      }
+      final generatedQuizzes = _buildRandomQuizzes();
 
       if (mounted) {
         setState(() {
@@ -130,234 +184,237 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           _correctCount = 0;
           _totalAttempts = 0;
         });
-        
-        debugPrint('Generated ${_quizzes.length} quizzes with images');
+
+        _timer
+          ..reset()
+          ..start();
+
+        debugPrint('Generated ${_quizzes.length} local asset quizzes.');
       }
     } catch (e) {
       debugPrint('Error generating quizzes: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error generating quiz: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error generating quiz: $e')));
         setState(() => _isLoading = false);
       }
     }
   }
 
-  /// Get sample quizzes based on difficulty and language
-  List<SignLanguageQuiz> _getSampleQuizzes() {
-    final difficulty = _selectedDifficulty ?? 'easy';
-    
-    if (difficulty == 'easy') {
-      return [
-        SignLanguageQuiz(
-          id: 'q1',
-          signDescription: 'Hand moving up and down',
-          correctWord: 'Hello',
-          choices: ['Hello', 'Goodbye', 'Thank you', 'Sorry'],
-          difficulty: 'easy',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q2',
-          signDescription: 'Hands together',
-          correctWord: 'Thank you',
-          choices: ['Thank you', 'Please', 'Yes', 'No'],
-          difficulty: 'easy',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q3',
-          signDescription: 'Hand waving',
-          correctWord: 'Goodbye',
-          choices: ['Goodbye', 'Hello', 'Wait', 'Come'],
-          difficulty: 'easy',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q4',
-          signDescription: 'Head shaking',
-          correctWord: 'No',
-          choices: ['No', 'Yes', 'Maybe', 'Never'],
-          difficulty: 'easy',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q5',
-          signDescription: 'Head nodding',
-          correctWord: 'Yes',
-          choices: ['Yes', 'No', 'Okay', 'Sure'],
-          difficulty: 'easy',
-          language: _selectedLanguage!,
-        ),
-      ];
-    } else if (difficulty == 'medium') {
-      return [
-        SignLanguageQuiz(
-          id: 'q1',
-          signDescription: 'Fingers spelling',
-          correctWord: 'Water',
-          choices: ['Water', 'Coffee', 'Milk', 'Juice'],
-          difficulty: 'medium',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q2',
-          signDescription: 'Pointing motion',
-          correctWord: 'Doctor',
-          choices: ['Doctor', 'Teacher', 'Engineer', 'Nurse'],
-          difficulty: 'medium',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q3',
-          signDescription: 'Circular hand movement',
-          correctWord: 'Circle',
-          choices: ['Circle', 'Square', 'Triangle', 'Line'],
-          difficulty: 'medium',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q4',
-          signDescription: 'Open hand to face',
-          correctWord: 'Surprised',
-          choices: ['Surprised', 'Happy', 'Sad', 'Angry'],
-          difficulty: 'medium',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q5',
-          signDescription: 'Hands on chest',
-          correctWord: 'Love',
-          choices: ['Love', 'Heart', 'Care', 'Friend'],
-          difficulty: 'medium',
-          language: _selectedLanguage!,
-        ),
-      ];
-    } else {
-      return [
-        SignLanguageQuiz(
-          id: 'q1',
-          signDescription: 'Complex finger spelling sequence',
-          correctWord: 'Beautiful',
-          choices: ['Beautiful', 'Wonderful', 'Amazing', 'Excellent'],
-          difficulty: 'hard',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q2',
-          signDescription: 'Rapid hand movements',
-          correctWord: 'Celebrate',
-          choices: ['Celebrate', 'Party', 'Dance', 'Jump'],
-          difficulty: 'hard',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q3',
-          signDescription: 'Facial expression with hand sign',
-          correctWord: 'Frustrated',
-          choices: ['Frustrated', 'Annoyed', 'Tired', 'Bored'],
-          difficulty: 'hard',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q4',
-          signDescription: 'Two-handed complex gesture',
-          correctWord: 'Understand',
-          choices: ['Understand', 'Know', 'Learn', 'Study'],
-          difficulty: 'hard',
-          language: _selectedLanguage!,
-        ),
-        SignLanguageQuiz(
-          id: 'q5',
-          signDescription: 'Sequential hand positions',
-          correctWord: 'Yesterday',
-          choices: ['Yesterday', 'Today', 'Tomorrow', 'Always'],
-          difficulty: 'hard',
-          language: _selectedLanguage!,
-        ),
-      ];
+  _DifficultyConfig _difficultyConfig(String difficulty) {
+    switch (difficulty) {
+      case 'easy':
+        return const _DifficultyConfig(
+          letterStartIndex: 0,
+          letterEndExclusive: 8,
+          numberStart: 1,
+          numberEndInclusive: 4,
+          choiceCount: 4,
+        );
+      case 'medium':
+        return const _DifficultyConfig(
+          letterStartIndex: 8,
+          letterEndExclusive: 18,
+          numberStart: 5,
+          numberEndInclusive: 7,
+          choiceCount: 4,
+        );
+      case 'hard':
+        return const _DifficultyConfig(
+          letterStartIndex: 18,
+          letterEndExclusive: 26,
+          numberStart: 8,
+          numberEndInclusive: 10,
+          choiceCount: 5,
+        );
+      default:
+        return const _DifficultyConfig(
+          letterStartIndex: 0,
+          letterEndExclusive: 26,
+          numberStart: 1,
+          numberEndInclusive: 10,
+          choiceCount: 4,
+        );
     }
   }
 
-  void _showSessionCompleteDialog() {
-    final accuracy = _totalAttempts > 0
-        ? ((_correctCount / _totalAttempts) * 100).toStringAsFixed(1)
-        : '0.0';
+  String _fallbackDisplayName(String userId) {
+    if (userId.startsWith('guest_') || userId == 'anonymous') {
+      return 'You';
+    }
+    if (userId.length <= 8) {
+      return 'User';
+    }
+    return 'User ${userId.substring(0, 8)}';
+  }
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Session Complete! 🎉'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF00782B).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    '$_correctCount / $_totalAttempts',
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF00782B),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '$accuracy% Accuracy',
-                    style: TextStyle(
-                      fontSize: 18,
-                      color: Colors.grey[700],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Level: $_selectedDifficulty | Language: $_selectedLanguage',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+  String _currentPlayerDisplayName() {
+    final currentUser = _auth.currentUser;
+    final displayName = currentUser?.displayName?.trim();
+    if (displayName != null && displayName.isNotEmpty) {
+      return displayName;
+    }
+
+    final email = currentUser?.email?.trim();
+    if (email != null && email.isNotEmpty) {
+      return email.split('@').first;
+    }
+
+    return _fallbackDisplayName(_sessionUserId);
+  }
+
+  List<_FlashcardAssetItem> _buildLetterItems(
+    int startIndex,
+    int endExclusive,
+  ) {
+    return List<_FlashcardAssetItem>.generate(endExclusive - startIndex, (
+      offset,
+    ) {
+      final index = startIndex + offset;
+      final letter = String.fromCharCode(65 + index);
+      return _FlashcardAssetItem(
+        id: 'letter_$letter',
+        answer: letter,
+        assetPath: 'lib/learnscreens/Letters/videos/$letter.gif',
+        category: _FlashcardCategory.letter,
+      );
+    });
+  }
+
+  List<_FlashcardAssetItem> _buildNumberItems(
+    int startNumber,
+    int endNumberInclusive,
+  ) {
+    return List<_FlashcardAssetItem>.generate(
+      endNumberInclusive - startNumber + 1,
+      (offset) {
+        final number = startNumber + offset;
+        return _FlashcardAssetItem(
+          id: 'number_$number',
+          answer: '$number',
+          assetPath: 'lib/learnscreens/numbers/videos/$number.gif',
+          category: _FlashcardCategory.number,
+        );
+      },
+    );
+  }
+
+  List<_FlashcardAssetItem> _buildAvailableAssetItems(String difficulty) {
+    final config = _difficultyConfig(difficulty);
+    return [
+      ..._buildLetterItems(config.letterStartIndex, config.letterEndExclusive),
+      ..._buildNumberItems(config.numberStart, config.numberEndInclusive),
+    ];
+  }
+
+  List<_FlashcardAssetItem> _buildAllAssetItems() {
+    return [..._buildLetterItems(0, 26), ..._buildNumberItems(1, 10)];
+  }
+
+  List<String> _buildChoices(
+    _FlashcardAssetItem item,
+    List<_FlashcardAssetItem> pool,
+    int totalChoices,
+  ) {
+    final desiredChoiceCount = math.max(totalChoices, 4);
+    final desiredDistractors = desiredChoiceCount - 1;
+
+    final preferredCandidates =
+        pool
+            .where(
+              (candidate) =>
+                  candidate.category == item.category &&
+                  candidate.id != item.id,
+            )
+            .toList()
+          ..shuffle(_random);
+
+    final fallbackCandidates =
+        pool
+            .where(
+              (candidate) =>
+                  candidate.category != item.category &&
+                  candidate.id != item.id,
+            )
+            .toList()
+          ..shuffle(_random);
+
+    final distractorAnswers = <String>[];
+    for (final candidate in [...preferredCandidates, ...fallbackCandidates]) {
+      if (distractorAnswers.length >= desiredDistractors) {
+        break;
+      }
+      if (!distractorAnswers.contains(candidate.answer)) {
+        distractorAnswers.add(candidate.answer);
+      }
+    }
+
+    final choices = [...distractorAnswers, item.answer]..shuffle(_random);
+    return choices;
+  }
+
+  List<_FlashcardQuiz> _buildRandomQuizzes() {
+    final difficulty = _selectedDifficulty ?? 'medium';
+    final config = _difficultyConfig(difficulty);
+    final availableItems = _buildAvailableAssetItems(difficulty);
+    final fullPool = _buildAllAssetItems();
+    availableItems.shuffle(_random);
+
+    if (_lastQuizAssetId != null &&
+        availableItems.length > 1 &&
+        availableItems.first.id == _lastQuizAssetId) {
+      final swapIndex = availableItems.indexWhere(
+        (item) => item.id != _lastQuizAssetId,
+      );
+      if (swapIndex > 0) {
+        final temp = availableItems[0];
+        availableItems[0] = availableItems[swapIndex];
+        availableItems[swapIndex] = temp;
+      }
+    }
+
+    final quizCount = _quizzesPerSession < availableItems.length
+        ? _quizzesPerSession
+        : availableItems.length;
+
+    final selectedItems = availableItems.take(quizCount).toList();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    return selectedItems.map((item) {
+      return _FlashcardQuiz(
+        id: '${now}_${item.id}',
+        assetId: item.id,
+        questionText: item.questionText,
+        correctWord: item.answer,
+        choices: _buildChoices(item, fullPool, config.choiceCount),
+        difficulty: difficulty,
+        language: _selectedLanguage ?? 'ASL',
+        mediaAssetPath: item.assetPath,
+      );
+    }).toList();
+  }
+
+  void _openSessionSummaryScreen() {
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (context) => QuizSessionSummaryScreen(
+          correctCount: _correctCount,
+          totalAttempts: _totalAttempts,
+          totalQuestions: _quizzes.length,
+          difficulty: _selectedDifficulty ?? 'medium',
+          language: _selectedLanguage ?? 'ASL',
+          sessionUserId: _sessionUserId,
+          sessionUserDisplayName: _currentPlayerDisplayName(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-            },
-            child: const Text('Done'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _resetSession();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00782B),
-            ),
-            child: const Text(
-              'Try Again',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
       ),
     );
   }
 
   void _resetSession() {
+    _transitionTimer?.cancel();
     setState(() {
       _currentQuizIndex = 0;
       _correctCount = 0;
@@ -365,6 +422,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       _showResult = false;
       _selectedAnswer = null;
       _answered = false;
+      _secondsUntilNextQuestion = 0;
     });
     _timer.reset();
     _generateQuizzes();
@@ -374,11 +432,14 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   void _selectAnswer(String choice) async {
     if (_answered) return;
 
+    _transitionTimer?.cancel();
+
     setState(() {
       _selectedAnswer = choice;
       _answered = true;
       _showResult = true;
       _totalAttempts++;
+      _secondsUntilNextQuestion = _secondsBetweenQuestions;
     });
 
     final currentQuiz = _quizzes[_currentQuizIndex];
@@ -391,26 +452,39 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     // Save result to Firestore
     await _saveQuizResult(currentQuiz, choice, isCorrect);
 
-    // Show result for 2 seconds before moving to next
-    await Future.delayed(const Duration(seconds: 2));
+    _transitionTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
 
-    if (mounted) {
-      _nextQuiz();
-    }
+      if (_secondsUntilNextQuestion <= 1) {
+        timer.cancel();
+        setState(() => _secondsUntilNextQuestion = 0);
+        _nextQuiz();
+        return;
+      }
+
+      setState(() {
+        _secondsUntilNextQuestion--;
+      });
+    });
   }
 
   /// Save quiz result to Firestore
   Future<void> _saveQuizResult(
-    SignLanguageQuiz quiz,
+    _FlashcardQuiz quiz,
     String userAnswer,
     bool isCorrect,
   ) async {
     try {
-      final userId = _auth.currentUser?.uid ?? 'anonymous';
-      
-      debugPrint('Quiz Result - User: $userId, Word: ${quiz.correctWord}, '
-          'Answer: $userAnswer, Correct: $isCorrect');
-      
+      final userId = _sessionUserId;
+
+      debugPrint(
+        'Quiz Result - User: $userId, Word: ${quiz.correctWord}, '
+        'Answer: $userAnswer, Correct: $isCorrect',
+      );
+
       // Create result object
       final result = SignLanguageQuizResult(
         id: '${DateTime.now().millisecondsSinceEpoch}',
@@ -424,7 +498,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         timeSpent: _timer.elapsedMilliseconds,
         completedAt: DateTime.now(),
       );
-      
+
       // Save to Firestore
       await FirebaseFirestore.instance
           .collection('users')
@@ -432,7 +506,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           .collection('quiz_results')
           .doc(result.id)
           .set(result.toMap());
-      
+
       debugPrint('Quiz result saved to Firestore: ${result.id}');
     } catch (e) {
       debugPrint('Error saving quiz result: $e');
@@ -441,23 +515,31 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
   /// Move to next quiz
   void _nextQuiz() {
+    final currentQuiz = _quizzes[_currentQuizIndex];
+
     setState(() {
       _showResult = false;
       _selectedAnswer = null;
       _answered = false;
+      _secondsUntilNextQuestion = 0;
     });
 
     if (_currentQuizIndex < _quizzes.length - 1) {
+      _transitionTimer?.cancel();
+      _lastQuizAssetId = currentQuiz.assetId;
       setState(() => _currentQuizIndex++);
       _timer.reset();
       _timer.start();
     } else {
-      _showSessionCompleteDialog();
+      _transitionTimer?.cancel();
+      _lastQuizAssetId = currentQuiz.assetId;
+      _openSessionSummaryScreen();
     }
   }
 
   @override
   void dispose() {
+    _transitionTimer?.cancel();
     _timer.stop();
     super.dispose();
   }
@@ -505,7 +587,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     }
 
     final currentQuiz = _quizzes[_currentQuizIndex];
-    final progress = (_currentQuizIndex + 1) / _quizzes.length;
 
     return WillPopScope(
       onWillPop: () async {
@@ -543,56 +624,16 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Progress Bar
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Question ${_currentQuizIndex + 1}/$_quizzesPerSession',
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w500),
-                        ),
-                        Text(
-                          '$_correctCount correct',
-                          style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF00782B)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                        backgroundColor: Colors.grey[300],
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            Color(0xFF00782B)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-
-                // Difficulty and Language badges
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _badgeWidget('Difficulty: $_selectedDifficulty',
-                        _getDifficultyColor()),
-                    const SizedBox(width: 12),
-                    _badgeWidget('Language: $_selectedLanguage',
-                        const Color(0xFF1976D2)),
-                  ],
+                const SizedBox(height: 24),
+                Center(
+                  child: _badgeWidget(
+                    'Language: $_selectedLanguage',
+                    const Color(0xFF1976D2),
+                  ),
                 ),
                 const SizedBox(height: 24),
 
-                // Sign Image or Description
+                // Quiz question and local media asset
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -601,50 +642,42 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     border: Border.all(color: Colors.blue.withOpacity(0.5)),
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      const Text(
-                        'Watch this sign:',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
+                      Align(
+                        alignment: Alignment.center,
+                        child: Text(
+                          currentQuiz.questionText,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       Container(
+                        width: double.infinity,
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                              color: Colors.grey[300] ?? Colors.grey),
+                            color: Colors.grey[300] ?? Colors.grey,
+                          ),
                         ),
-                        child: currentQuiz.imageUrl != null
-                            ? Image.network(
-                                currentQuiz.imageUrl!,
-                                height: 300,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    _buildFallbackText(currentQuiz.signDescription),
-                                loadingBuilder: (context, child, loadingProgress) {
-                                  if (loadingProgress == null) return child;
-                                  return SizedBox(
-                                    height: 300,
-                                    child: Center(
-                                      child: CircularProgressIndicator(
-                                        value: loadingProgress.expectedTotalBytes !=
-                                                null
-                                            ? loadingProgress
-                                                    .cumulativeBytesLoaded /
-                                                loadingProgress.expectedTotalBytes!
-                                            : null,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              )
-                            : _buildFallbackText(currentQuiz.signDescription),
+                        child: SizedBox(
+                          height: 300,
+                          child: Center(
+                            child: Image.asset(
+                              currentQuiz.mediaAssetPath,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _buildFallbackText(currentQuiz.questionText),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -653,10 +686,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
                 // Multiple Choice Options
                 Text(
-                  'What is this sign?',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                  'Choose the correct answer',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
                 ...List.generate(
@@ -691,8 +724,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                       children: [
                         Text(
                           _selectedAnswer == currentQuiz.correctWord
-                              ? '✅ Correct!'
-                              : '❌ Incorrect',
+                              ? 'Correct!'
+                              : 'Incorrect',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -714,6 +747,35 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                       ],
                     ),
                   ),
+                if (_showResult) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00782B).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF00782B).withOpacity(0.2),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.timer, color: Color(0xFF00782B)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Next question in $_secondsUntilNextQuestion seconds',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -726,11 +788,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   Widget _buildFallbackText(String description) {
     return Text(
       description,
-      style: const TextStyle(
-        fontSize: 14,
-        height: 1.6,
-        color: Colors.black87,
-      ),
+      style: const TextStyle(fontSize: 14, height: 1.6, color: Colors.black87),
     );
   }
 
@@ -790,8 +848,11 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   ),
                   child: isSelected && !showResult
                       ? const Center(
-                          child: Icon(Icons.check,
-                              size: 16, color: Colors.white),
+                          child: Icon(
+                            Icons.check,
+                            size: 16,
+                            color: Colors.white,
+                          ),
                         )
                       : const SizedBox(),
                 ),
@@ -838,77 +899,34 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     );
   }
 
-  /// Get difficulty color
-  Color _getDifficultyColor() {
-    switch (_selectedDifficulty) {
-      case 'easy':
-        return Colors.green;
-      case 'medium':
-        return Colors.orange;
-      case 'hard':
-        return Colors.red;
-      default:
-        return const Color(0xFF00782B);
-    }
-  }
-
-  /// Show difficulty and language selection dialog
-  void _showDifficultyAndLanguageDialog() {
+  /// Show the start-of-quiz difficulty selection dialog
+  void _showDifficultySelectionDialog() {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Select Difficulty & Language'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Difficulty Selection
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Difficulty:',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _difficultyButton('Easy', 'easy', ctx),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _difficultyButton('Medium', 'medium', ctx),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _difficultyButton('Hard', 'hard', ctx),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // Language Selection
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Language:',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _languageButton('ASL', 'ASL', ctx),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _languageButton('FSL', 'FSL', ctx),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+      builder: (ctx) => WillPopScope(
+        onWillPop: () async => false,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Text('Choose Difficulty'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Pick a level to start the quiz.',
+                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+              ),
+              const SizedBox(height: 16),
+              _difficultyButton('Easy', 'easy', ctx),
+              const SizedBox(height: 10),
+              _difficultyButton('Medium', 'medium', ctx),
+              const SizedBox(height: 10),
+              _difficultyButton('Hard', 'hard', ctx),
+            ],
+          ),
         ),
       ),
     );
@@ -916,47 +934,743 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
   /// Difficulty selection button
   Widget _difficultyButton(String title, String difficulty, BuildContext ctx) {
+    final isSelected = _selectedDifficulty == difficulty;
+
     return ElevatedButton(
       onPressed: () {
         setState(() => _selectedDifficulty = difficulty);
-        if (_selectedLanguage != null) {
-          Navigator.pop(ctx);
-          _initializeApp();
-        }
+        Navigator.pop(ctx);
+        _initializeApp();
       },
       style: ElevatedButton.styleFrom(
-        backgroundColor: _selectedDifficulty == difficulty
+        backgroundColor: isSelected
             ? const Color(0xFF00782B)
-            : Colors.grey[300],
-        foregroundColor: _selectedDifficulty == difficulty
-            ? Colors.white
-            : Colors.black,
+            : Colors.grey.shade200,
+        foregroundColor: isSelected ? Colors.white : Colors.black87,
+        elevation: isSelected ? 3 : 0,
+        minimumSize: const Size.fromHeight(48),
+        side: BorderSide(
+          color: isSelected ? const Color(0xFF00782B) : Colors.grey.shade400,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
-      child: Text(title),
-    );
-  }
-
-  /// Language selection button
-  Widget _languageButton(String title, String language, BuildContext ctx) {
-    return ElevatedButton(
-      onPressed: () {
-        setState(() => _selectedLanguage = language);
-        if (_selectedDifficulty != null) {
-          Navigator.pop(ctx);
-          _initializeApp();
-        }
-      },
-      style: ElevatedButton.styleFrom(
-        backgroundColor: _selectedLanguage == language
-            ? const Color(0xFF00782B)
-            : Colors.grey[300],
-        foregroundColor: _selectedLanguage == language
-            ? Colors.white
-            : Colors.black,
+      child: Text(
+        title,
+        style: TextStyle(
+          color: isSelected ? Colors.white : Colors.black87,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-      child: Text(title),
     );
   }
 }
 
+class QuizSessionSummaryScreen extends StatefulWidget {
+  final int correctCount;
+  final int totalAttempts;
+  final int totalQuestions;
+  final String difficulty;
+  final String language;
+  final String sessionUserId;
+  final String sessionUserDisplayName;
 
+  const QuizSessionSummaryScreen({
+    super.key,
+    required this.correctCount,
+    required this.totalAttempts,
+    required this.totalQuestions,
+    required this.difficulty,
+    required this.language,
+    required this.sessionUserId,
+    required this.sessionUserDisplayName,
+  });
+
+  @override
+  State<QuizSessionSummaryScreen> createState() =>
+      _QuizSessionSummaryScreenState();
+}
+
+class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
+  List<_LeaderboardEntry> _leaderboardEntries = [];
+  bool _isLeaderboardLoading = true;
+  int _leaderboardRequestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLeaderboard();
+  }
+
+  DateTime? _parseCompletedAt(dynamic value) {
+    if (value is Timestamp) {
+      return value.toDate();
+    }
+    if (value is DateTime) {
+      return value;
+    }
+    return null;
+  }
+
+  String _resolveLeaderboardDisplayName(
+    Map<String, dynamic>? data,
+    String fallbackUserId,
+  ) {
+    final name = (data?['name'] as String?)?.trim();
+    if (name != null && name.isNotEmpty) {
+      return name;
+    }
+
+    final displayName = (data?['displayName'] as String?)?.trim();
+    if (displayName != null && displayName.isNotEmpty) {
+      return displayName;
+    }
+
+    final username = (data?['username'] as String?)?.trim();
+    if (username != null && username.isNotEmpty) {
+      return username.startsWith('@') ? username : '@$username';
+    }
+
+    final email = (data?['email'] as String?)?.trim();
+    if (email != null && email.isNotEmpty) {
+      return email.split('@').first;
+    }
+
+    if (fallbackUserId == widget.sessionUserId) {
+      return widget.sessionUserDisplayName;
+    }
+
+    return _fallbackDisplayName(fallbackUserId);
+  }
+
+  String _fallbackDisplayName(String userId) {
+    if (userId.startsWith('guest_') || userId == 'anonymous') {
+      return 'You';
+    }
+    if (userId.length <= 8) {
+      return 'User';
+    }
+    return 'User ${userId.substring(0, 8)}';
+  }
+
+  int _compareLeaderboardStats(
+    _LeaderboardAccumulator left,
+    _LeaderboardAccumulator right,
+  ) {
+    final correctCompare = right.correctCount.compareTo(left.correctCount);
+    if (correctCompare != 0) {
+      return correctCompare;
+    }
+
+    final accuracyCompare = right.accuracy.compareTo(left.accuracy);
+    if (accuracyCompare != 0) {
+      return accuracyCompare;
+    }
+
+    final attemptCompare = right.attemptCount.compareTo(left.attemptCount);
+    if (attemptCompare != 0) {
+      return attemptCompare;
+    }
+
+    final leftTime =
+        left.lastPlayedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final rightTime =
+        right.lastPlayedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    return rightTime.compareTo(leftTime);
+  }
+
+  _LeaderboardEntry _buildCurrentSessionEntry() {
+    return _LeaderboardEntry(
+      userId: widget.sessionUserId,
+      displayName: widget.sessionUserDisplayName,
+      correctCount: widget.correctCount,
+      attemptCount: widget.totalAttempts,
+      lastPlayedAt: DateTime.now(),
+    );
+  }
+
+  Future<void> _loadLeaderboard() async {
+    if (!mounted) return;
+
+    final requestId = ++_leaderboardRequestId;
+
+    setState(() {
+      _isLeaderboardLoading = true;
+    });
+
+    try {
+      final recentSnapshot = await FirebaseFirestore.instance
+          .collectionGroup('quiz_results')
+          .orderBy('completedAt', descending: true)
+          .limit(500)
+          .get();
+
+      final statsByUser = <String, _LeaderboardAccumulator>{};
+
+      for (final doc in recentSnapshot.docs) {
+        final data = doc.data() as Map<String, dynamic>? ?? <String, dynamic>{};
+        if (data['difficulty'] != widget.difficulty ||
+            data['language'] != widget.language) {
+          continue;
+        }
+
+        final userId = (data['userId'] as String?)?.trim() ?? '';
+        if (userId.isEmpty) {
+          continue;
+        }
+
+        final accumulator = statsByUser.putIfAbsent(
+          userId,
+          _LeaderboardAccumulator.new,
+        );
+        accumulator.attemptCount += 1;
+        if (data['isCorrect'] == true) {
+          accumulator.correctCount += 1;
+        }
+
+        final completedAt = _parseCompletedAt(data['completedAt']);
+        if (completedAt != null &&
+            (accumulator.lastPlayedAt == null ||
+                completedAt.isAfter(accumulator.lastPlayedAt!))) {
+          accumulator.lastPlayedAt = completedAt;
+        }
+      }
+
+      final sortedUserIds = statsByUser.keys.toList()
+        ..sort((left, right) {
+          return _compareLeaderboardStats(
+            statsByUser[left]!,
+            statsByUser[right]!,
+          );
+        });
+
+      final topUserIds = sortedUserIds.take(5).toList();
+      final topUserDocs = await Future.wait(
+        topUserIds.map((userId) {
+          return FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .get();
+        }),
+      );
+
+      final nameByUserId = <String, String>{};
+      for (final doc in topUserDocs) {
+        if (!doc.exists) {
+          continue;
+        }
+
+        nameByUserId[doc.id] = _resolveLeaderboardDisplayName(
+          doc.data(),
+          doc.id,
+        );
+      }
+
+      final entries = topUserIds.map((userId) {
+        final stats = statsByUser[userId]!;
+        return _LeaderboardEntry(
+          userId: userId,
+          displayName: nameByUserId[userId] ?? _fallbackDisplayName(userId),
+          correctCount: stats.correctCount,
+          attemptCount: stats.attemptCount,
+          lastPlayedAt: stats.lastPlayedAt,
+        );
+      }).toList();
+
+      if (widget.totalAttempts > 0 &&
+          !entries.any((entry) => entry.userId == widget.sessionUserId)) {
+        entries.add(_buildCurrentSessionEntry());
+      }
+
+      if (entries.isEmpty && widget.totalAttempts > 0) {
+        entries.add(_buildCurrentSessionEntry());
+      }
+
+      if (!mounted || requestId != _leaderboardRequestId) return;
+      setState(() {
+        _leaderboardEntries = entries;
+      });
+    } catch (e) {
+      debugPrint('Error loading summary leaderboard: $e');
+      if (mounted && requestId == _leaderboardRequestId) {
+        setState(() {
+          _leaderboardEntries = widget.totalAttempts > 0
+              ? [_buildCurrentSessionEntry()]
+              : <_LeaderboardEntry>[];
+        });
+      }
+    } finally {
+      if (mounted && requestId == _leaderboardRequestId) {
+        setState(() {
+          _isLeaderboardLoading = false;
+        });
+      }
+    }
+  }
+
+  Widget _buildStatTile(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color.withOpacity(0.85),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLeaderboardTile({
+    required int rank,
+    required _LeaderboardEntry entry,
+    required bool isLast,
+  }) {
+    final isCurrentUser = entry.userId == widget.sessionUserId;
+    final rankColor = rank == 1
+        ? Colors.amber.shade700
+        : rank == 2
+        ? Colors.blueGrey
+        : rank == 3
+        ? Colors.deepOrange
+        : const Color(0xFF00782B);
+
+    return Container(
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isCurrentUser
+            ? const Color(0xFF00782B).withOpacity(0.08)
+            : Colors.white.withOpacity(0.9),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isCurrentUser ? const Color(0xFF00782B) : Colors.grey.shade300,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: rankColor.withOpacity(0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Text(
+                '$rank',
+                style: TextStyle(fontWeight: FontWeight.bold, color: rankColor),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ),
+                    if (isCurrentUser)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF00782B).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: const Color(0xFF00782B).withOpacity(0.2),
+                          ),
+                        ),
+                        child: const Text(
+                          'You',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF00782B),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${entry.correctCount} correct out of ${entry.attemptCount}',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${(entry.accuracy * 100).toStringAsFixed(0)}%',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF00782B),
+                ),
+              ),
+              Text(
+                'accuracy',
+                style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accuracy = widget.totalAttempts > 0
+        ? ((widget.correctCount / widget.totalAttempts) * 100).toStringAsFixed(
+            1,
+          )
+        : '0.0';
+    final progress = 1.0;
+    final leaderboardEntries = _leaderboardEntries.isNotEmpty
+        ? _leaderboardEntries
+        : (widget.totalAttempts > 0
+              ? <_LeaderboardEntry>[_buildCurrentSessionEntry()]
+              : <_LeaderboardEntry>[]);
+    final wrongCount = math.max(widget.totalAttempts - widget.correctCount, 0);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Quiz Summary'),
+        backgroundColor: const Color(0xFF00782B),
+        elevation: 0,
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFFF4FBF6), Colors.white],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        const Color(0xFF00782B).withOpacity(0.95),
+                        const Color(0xFF0B8A36),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00782B).withOpacity(0.18),
+                        blurRadius: 18,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Session Complete',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.sessionUserDisplayName,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.white.withOpacity(0.9),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 10,
+                          backgroundColor: Colors.white.withOpacity(0.25),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Progress',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '100% complete',
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.95),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.grey.shade200),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 12,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Your Results',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          _buildStatTile(
+                            'Answered',
+                            '${widget.totalAttempts}/${widget.totalQuestions}',
+                            Colors.blue,
+                          ),
+                          _buildStatTile(
+                            'Correct',
+                            '${widget.correctCount}',
+                            Colors.green,
+                          ),
+                          _buildStatTile('Wrong', '$wrongCount', Colors.red),
+                          _buildStatTile(
+                            'Accuracy',
+                            '$accuracy%',
+                            Colors.purple,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Level: ${widget.difficulty.toUpperCase()} | Language: ${widget.language}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.grey.shade200),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 12,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.emoji_events,
+                            color: Colors.amber.shade700,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Leaderboard',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (_isLeaderboardLoading)
+                            const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Color(0xFF00782B),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Recent results for this quiz mode.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                      ),
+                      const SizedBox(height: 12),
+                      if (leaderboardEntries.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade50,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey.shade200),
+                          ),
+                          child: Text(
+                            _isLeaderboardLoading
+                                ? 'Loading leaderboard...'
+                                : 'No leaderboard data yet for this mode.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                        )
+                      else
+                        Column(
+                          children: [
+                            for (final entry
+                                in leaderboardEntries.asMap().entries)
+                              _buildLeaderboardTile(
+                                rank: entry.key + 1,
+                                entry: entry.value,
+                                isLast:
+                                    entry.key == leaderboardEntries.length - 1,
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute(
+                              builder: (_) => CameraFlashcardScreen(
+                                language: widget.language,
+                              ),
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00782B),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(50),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          'Try Again',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(context).maybePop();
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF00782B),
+                          side: const BorderSide(color: Color(0xFF00782B)),
+                          minimumSize: const Size.fromHeight(50),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

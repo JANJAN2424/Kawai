@@ -1,19 +1,28 @@
+import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 
 /// Service for generating sign language images using Flux API
 class FluxService {
   final String apiKey;
+  final http.Client _client;
   static const String _baseUrl = 'https://api.bfl.ml/v1';
+  static const Duration _requestTimeout = Duration(seconds: 12);
+  static const Duration _pollTimeout = Duration(seconds: 8);
+  static const int _maxAttempts = 10;
+  static const Duration _pollDelay = Duration(seconds: 1);
 
-  FluxService({required this.apiKey});
+  FluxService({required this.apiKey, http.Client? client})
+      : _client = client ?? http.Client();
 
   /// Generate an image of a sign language movement based on a text prompt
   /// Returns the image URL or null if generation fails
   Future<String?> generateSignImage(String prompt) async {
     try {
       // Request ID first to track status
-      final requestResponse = await http.post(
+      final requestResponse = await _client
+          .post(
         Uri.parse('$_baseUrl/flux-pro'),
         headers: {
           'Content-Type': 'application/json',
@@ -26,7 +35,8 @@ class FluxService {
           'num_inference_steps': 20,
           'guidance_scale': 7.5,
         }),
-      );
+      )
+          .timeout(_requestTimeout);
 
       if (requestResponse.statusCode == 200) {
         final data = jsonDecode(requestResponse.body);
@@ -41,25 +51,28 @@ class FluxService {
       } else {
         throw Exception('Flux API error: ${requestResponse.statusCode}');
       }
+    } on TimeoutException {
+      debugPrint('Flux request timed out before an image job was created.');
+    } on http.ClientException catch (e) {
+      debugPrint('Flux client error: $e');
     } catch (e) {
-      print('Error generating sign image with Flux: $e');
+      debugPrint('Error generating sign image with Flux: $e');
     }
     return null;
   }
 
   /// Poll for the image generation result
   Future<String?> _pollForResult(String requestId) async {
-    const maxAttempts = 60; // Max 60 seconds
-    const delaySeconds = 1;
-
-    for (int i = 0; i < maxAttempts; i++) {
+    for (int i = 0; i < _maxAttempts; i++) {
       try {
-        final response = await http.get(
+        final response = await _client
+            .get(
           Uri.parse('$_baseUrl/get_result?id=$requestId'),
           headers: {
             'x-key': apiKey,
           },
-        ).timeout(const Duration(seconds: 10));
+        )
+            .timeout(_pollTimeout);
 
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
@@ -75,17 +88,29 @@ class FluxService {
           }
 
           // Still processing, wait and retry
-          await Future.delayed(Duration(seconds: delaySeconds));
+          await Future.delayed(_pollDelay);
         } else if (response.statusCode == 429) {
-          throw Exception('Rate limited, waiting...');
+          await Future.delayed(_pollDelay);
+        } else {
+          debugPrint(
+            'Flux polling failed for $requestId with status ${response.statusCode}.',
+          );
+          return null;
         }
+      } on TimeoutException {
+        debugPrint('Flux polling timed out for request $requestId.');
       } catch (e) {
-        print('Poll error: $e');
-        // Continue polling
+        debugPrint('Poll error for $requestId: $e');
+        return null;
       }
     }
 
-    throw Exception('Image generation timeout');
+    debugPrint('Flux polling timed out for request $requestId after $_maxAttempts attempts.');
+    return null;
+  }
+
+  void dispose() {
+    _client.close();
   }
 
   /// Create a detailed prompt for sign language image generation
