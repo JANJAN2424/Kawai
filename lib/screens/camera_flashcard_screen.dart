@@ -317,6 +317,32 @@ class _ProgressPreviewData {
   });
 }
 
+class _QuizSessionHistoryEntry {
+  final String sessionId;
+  final String displayName;
+  final String difficulty;
+  final int correctCount;
+  final int attemptCount;
+  final int totalQuestions;
+  final double averageResponseSeconds;
+  final DateTime completedAt;
+
+  const _QuizSessionHistoryEntry({
+    required this.sessionId,
+    required this.displayName,
+    required this.difficulty,
+    required this.correctCount,
+    required this.attemptCount,
+    required this.totalQuestions,
+    required this.averageResponseSeconds,
+    required this.completedAt,
+  });
+
+  double get accuracy => attemptCount == 0 ? 0.0 : correctCount / attemptCount;
+
+  int get missedCount => math.max(attemptCount - correctCount, 0);
+}
+
 String? _resolveLeaderboardPhotoUrl(
   Map<String, dynamic>? data, {
   String? fallbackPhotoUrl,
@@ -450,12 +476,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   late final String _quizSessionId;
   late final Stream<QuerySnapshot<Map<String, dynamic>>>
       _lobbyLeaderboardStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>>
+      _recentSessionStream;
   late final AudioPlayer _countdownPlayer;
   late final AudioPlayer _feedbackPlayer;
   Timer? _countdownTimer;
   Timer? _revealTimer;
   int _countdownSecondsRemaining = 0;
   bool _isCountdownVisible = false;
+  int _sessionTimeSpentMilliseconds = 0;
   static const String _countdownAudioAsset =
       'sounds/countdown_5_seconds.mp3';
   static const String _correctAudioAsset = 'sounds/correct.mp3';
@@ -481,6 +510,13 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     unawaited(_feedbackPlayer.setReleaseMode(ReleaseMode.stop));
     _lobbyLeaderboardStream = FirebaseFirestore.instance
         .collection('users')
+        .snapshots();
+    _recentSessionStream = FirebaseFirestore.instance
+        .collection('users')
+        .doc(_sessionUserId)
+        .collection('quiz_sessions')
+        .orderBy('completedAt', descending: true)
+        .limit(3)
         .snapshots();
   }
 
@@ -508,6 +544,150 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       return value;
     }
     return null;
+  }
+
+  String _difficultyDisplayLabel(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'easy':
+        return 'Easy';
+      case 'medium':
+        return 'Medium';
+      case 'hard':
+        return 'Hard';
+      default:
+        return difficulty.isEmpty
+            ? 'Quiz'
+            : difficulty[0].toUpperCase() + difficulty.substring(1);
+    }
+  }
+
+  Color _difficultyAccentColor(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'easy':
+        return Colors.green;
+      case 'medium':
+        return Colors.orange;
+      case 'hard':
+        return Colors.red;
+      default:
+        return const Color(0xFF00782B);
+    }
+  }
+
+  String _formatHistoryDate(DateTime completedAt) {
+    final now = DateTime.now();
+    final completed = DateTime(
+      completedAt.year,
+      completedAt.month,
+      completedAt.day,
+    );
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+
+    if (completed == today) {
+      return 'Today';
+    }
+    if (completed == yesterday) {
+      return 'Yesterday';
+    }
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final monthLabel = months[completedAt.month - 1];
+    return '$monthLabel ${completedAt.day}, ${completedAt.year}';
+  }
+
+  List<_QuizSessionHistoryEntry> _buildRecentSessionEntries(
+    Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final entries = <_QuizSessionHistoryEntry>[];
+
+    for (final doc in docs) {
+      final data = doc.data();
+      final sessionId = (data['sessionId'] as String?)?.trim() ?? doc.id.trim();
+      if (sessionId.isEmpty) {
+        continue;
+      }
+
+      final attemptCount =
+          (data['attemptCount'] as num?)?.toInt() ??
+          (data['totalQuestions'] as num?)?.toInt() ??
+          0;
+      if (attemptCount == 0) {
+        continue;
+      }
+
+      final correctCount = (data['correctCount'] as num?)?.toInt() ?? 0;
+      final totalQuestions =
+          (data['totalQuestions'] as num?)?.toInt() ?? attemptCount;
+      final displayName =
+          (data['displayName'] as String?)?.trim() ?? _currentPlayerDisplayName();
+      final difficulty = (data['difficulty'] as String?)?.trim() ?? 'medium';
+      final averageResponseSeconds =
+          (data['averageResponseSeconds'] as num?)?.toDouble() ?? 0.0;
+      final completedAt = _parseLeaderboardTimestamp(
+            data['completedAt'] ?? data['updatedAt'],
+          ) ??
+          DateTime.now();
+
+      entries.add(
+        _QuizSessionHistoryEntry(
+          sessionId: sessionId,
+          displayName: displayName,
+          difficulty: difficulty,
+          correctCount: correctCount,
+          attemptCount: attemptCount,
+          totalQuestions: totalQuestions,
+          averageResponseSeconds: averageResponseSeconds,
+          completedAt: completedAt,
+        ),
+      );
+    }
+
+    entries.sort((left, right) => right.completedAt.compareTo(left.completedAt));
+    return entries.take(3).toList();
+  }
+
+  Future<void> _saveSessionHistoryRecord() async {
+    try {
+      final completedAt = DateTime.now();
+      final averageResponseSeconds = _totalAttempts == 0
+          ? 0.0
+          : _sessionTimeSpentMilliseconds / _totalAttempts / 1000.0;
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_sessionUserId)
+          .collection('quiz_sessions')
+          .doc(_quizSessionId)
+          .set({
+            'sessionId': _quizSessionId,
+            'userId': _sessionUserId,
+            'displayName': _currentPlayerDisplayName(),
+            'difficulty': _selectedDifficulty ?? 'medium',
+            'correctCount': _correctCount,
+            'attemptCount': _totalAttempts,
+            'totalQuestions': _quizzes.length,
+            'accuracy': _totalAttempts == 0 ? 0.0 : _correctCount / _totalAttempts,
+            'averageResponseSeconds': averageResponseSeconds,
+            'completedAt': completedAt,
+            'updatedAt': completedAt,
+          }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error saving session history record: $e');
+    }
   }
 
   String _resolveUserDisplayName(
@@ -1055,27 +1235,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           _buildLobbyTipRow('1. Tap Start Quiz.'),
           _buildLobbyTipRow('2. Pick Easy, Medium, or Hard.'),
           _buildLobbyTipRow('3. Answer each question and view your summary.'),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _startQuizFromLobby,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text(
-                'Start Quiz',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00782B),
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(52),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -1268,6 +1427,304 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     );
   }
 
+  void _openRecentSessionSummary(_QuizSessionHistoryEntry entry) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => QuizSessionSummaryScreen(
+          correctCount: entry.correctCount,
+          totalAttempts: entry.attemptCount,
+          totalQuestions: entry.totalQuestions,
+          difficulty: entry.difficulty,
+          sessionUserId: _sessionUserId,
+          sessionUserDisplayName: entry.displayName,
+          sessionId: entry.sessionId,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentSessionTile(
+    _QuizSessionHistoryEntry entry, {
+    required bool isLast,
+  }) {
+    final color = _difficultyAccentColor(entry.difficulty);
+    final accuracy = entry.accuracy.clamp(0.0, 1.0);
+    final isPerfect = entry.missedCount == 0;
+
+    return InkWell(
+      onTap: () => _openRecentSessionSummary(entry),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withOpacity(0.14)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.history_rounded,
+                    size: 20,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_difficultyDisplayLabel(entry.difficulty)} Session',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _formatHistoryDate(entry.completedAt),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: color),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: color.withOpacity(0.18)),
+                  ),
+                  child: Text(
+                    _difficultyDisplayLabel(entry.difficulty).toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${entry.correctCount}/${entry.totalQuestions} correct',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${(accuracy * 100).toStringAsFixed(0)}%',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: accuracy,
+                minHeight: 8,
+                backgroundColor: Colors.white,
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text(
+                  isPerfect
+                      ? 'Perfect run'
+                      : '${entry.missedCount} missed',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'Avg ${entry.averageResponseSeconds.toStringAsFixed(1)}s',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[700],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLobbyRecentSessionsCard() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _recentSessionStream,
+      builder: (context, snapshot) {
+        final isLoading = snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData;
+        final recentSessions = snapshot.hasData
+            ? _buildRecentSessionEntries(snapshot.data!.docs)
+            : <_QuizSessionHistoryEntry>[];
+
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.grey.shade200),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00782B).withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.auto_graph_rounded,
+                      color: Color(0xFF00782B),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Recent Sessions',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Tap a record to reopen its full summary.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isLoading)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Color(0xFF00782B),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (snapshot.hasError)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Text(
+                    'Your quiz history could not be loaded right now.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey[700],
+                    ),
+                  ),
+                )
+              else if (recentSessions.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Text(
+                    isLoading
+                        ? 'Loading recent sessions...'
+                        : 'Finish a quiz to see your progress history here.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey[700],
+                    ),
+                  ),
+                )
+              else
+                Column(
+                  children: [
+                    for (final entry in recentSessions.asMap().entries)
+                      _buildRecentSessionTile(
+                        entry.value,
+                        isLast: entry.key == recentSessions.length - 1,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildQuizLobbyOrdered() {
     return Scaffold(
       appBar: AppBar(
@@ -1289,11 +1746,13 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildLobbyHowItWorksCard(),
-                const SizedBox(height: 16),
                 _buildLobbyLeaderboardHeroCard(),
                 const SizedBox(height: 16),
+                _buildLobbyRecentSessionsCard(),
+                const SizedBox(height: 16),
                 _buildLobbyTopScoresCard(),
+                const SizedBox(height: 16),
+                _buildLobbyHowItWorksCard(),
               ],
             ),
           ),
@@ -1307,6 +1766,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     if (!mounted) return;
 
     _cancelCountdownFlow();
+    _sessionTimeSpentMilliseconds = 0;
 
     setState(() {
       _isLoading = true;
@@ -1337,7 +1797,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         debugPrint('Generated ${_quizzes.length} local asset quizzes.');
       }
     } catch (e) {
-        debugPrint('Error generating quizzes: $e');
+      debugPrint('Error generating quizzes: $e');
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -1732,7 +2192,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     }).toList();
   }
 
-  void _openSessionSummaryScreen() {
+  Future<void> _openSessionSummaryScreen() async {
+    if (!mounted) return;
+
+    await _saveSessionHistoryRecord();
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
@@ -1752,6 +2215,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
   void _resetSession() {
     _cancelCountdownFlow();
+    _sessionTimeSpentMilliseconds = 0;
     setState(() {
       _currentQuizIndex = 0;
       _correctCount = 0;
@@ -1853,6 +2317,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       final currentUser = _auth.currentUser;
       final userId = currentUser?.uid ?? _sessionUserId;
       final displayName = _currentPlayerDisplayName();
+      final questionTimeSpentMs = _timer.elapsedMilliseconds;
+      _sessionTimeSpentMilliseconds += questionTimeSpentMs;
 
       debugPrint(
         'Quiz Result - User: $userId, Word: ${quiz.correctWord}, '
@@ -1869,7 +2335,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         difficulty: quiz.difficulty,
         language: quiz.language,
         isCorrect: isCorrect,
-        timeSpent: _timer.elapsedMilliseconds,
+        timeSpent: questionTimeSpentMs,
         completedAt: DateTime.now(),
       );
 
@@ -1913,7 +2379,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       _timer.start();
     } else {
       _lastQuizAssetId = currentQuiz.assetId;
-      _openSessionSummaryScreen();
+      unawaited(_openSessionSummaryScreen());
     }
   }
 

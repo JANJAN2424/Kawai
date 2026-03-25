@@ -102,8 +102,8 @@ flutter:
     - lib/learnscreens/Letters/videos/Z.gif
 
     # AI Kam Model
-    - assets/models/hand_sign_model.tflite
-    - assets/models/labels.txt
+    - assets/hand_sign_model.tflite
+    - assets/labels.txt
     
 
 # ←←← CORRECT: This block is at the root level, NOT under flutter:

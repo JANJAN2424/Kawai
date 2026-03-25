@@ -89,11 +89,11 @@ class TFLiteService {
 
     final options = InterpreterOptions()..threads = 4;
     _interpreter = await Interpreter.fromAsset(
-      'assets/models/hand_sign_model.tflite',
+      'assets/hand_sign_model.tflite',
       options: options,
     );
 
-    final labelData = await rootBundle.loadString('assets/models/labels.txt');
+    final labelData = await rootBundle.loadString('assets/labels.txt');
     labels = labelData
         .split('\n')
         .map((value) => value.trim())
