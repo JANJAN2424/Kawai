@@ -39,7 +39,10 @@ class _ReelsCacheManager {
     final safe = _safeName(fileName);
     if (_manifest[safe] == null) return null;
     final file = File('${_cacheDir.path}/$safe');
-    if (!file.existsSync()) { _manifest.remove(safe); return null; }
+    if (!file.existsSync()) {
+      _manifest.remove(safe);
+      return null;
+    }
     _touchEntry(safe);
     _saveManifest();
     return file;
@@ -102,18 +105,28 @@ class _ReelsCacheManager {
       _manifest[s]?['lastAccessed'] = DateTime.now().toIso8601String();
 
   Future<void> _loadManifest() async {
-    if (!await _manifestFile.exists()) { _manifest = {}; return; }
+    if (!await _manifestFile.exists()) {
+      _manifest = {};
+      return;
+    }
     try {
       final decoded =
-          jsonDecode(await _manifestFile.readAsString()) as Map<String, dynamic>;
-      _manifest =
-          decoded.map((k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)));
-    } catch (_) { _manifest = {}; }
+          jsonDecode(await _manifestFile.readAsString())
+              as Map<String, dynamic>;
+      _manifest = decoded.map(
+        (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+      );
+    } catch (_) {
+      _manifest = {};
+    }
   }
 
   Future<void> _saveManifest() async {
-    try { await _manifestFile.writeAsString(jsonEncode(_manifest)); }
-    catch (e) { debugPrint('Manifest save failed: $e'); }
+    try {
+      await _manifestFile.writeAsString(jsonEncode(_manifest));
+    } catch (e) {
+      debugPrint('Manifest save failed: $e');
+    }
   }
 
   Future<void> _evictExpired() async {
@@ -135,11 +148,11 @@ class _ReelsCacheManager {
     if (totalCacheBytes < kMaxCacheBytes) return;
     final sorted = _manifest.entries.toList()
       ..sort((a, b) {
-        final ta = DateTime.tryParse(
-                (a.value['lastAccessed'] as String?) ?? '') ??
+        final ta =
+            DateTime.tryParse((a.value['lastAccessed'] as String?) ?? '') ??
             DateTime(0);
-        final tb = DateTime.tryParse(
-                (b.value['lastAccessed'] as String?) ?? '') ??
+        final tb =
+            DateTime.tryParse((b.value['lastAccessed'] as String?) ?? '') ??
             DateTime(0);
         return ta.compareTo(tb);
       });
@@ -175,6 +188,7 @@ class _ReelsPageState extends State<ReelsPage> {
   List<_ReelItem> _reels = [];
   bool _isLoading = true;
   int _currentIndex = 0;
+  int _playRequestToken = 0;
   final Map<String, String> _userNameCache = {};
   String _loadError = '';
 
@@ -203,8 +217,11 @@ class _ReelsPageState extends State<ReelsPage> {
     if (_userNameCache.containsKey(uid)) return _userNameCache[uid]!;
     try {
       final doc = await FirebaseFirestore.instance
-          .collection('users').doc(uid).get();
-      final name = doc.data()?['username'] ??
+          .collection('users')
+          .doc(uid)
+          .get();
+      final name =
+          doc.data()?['username'] ??
           doc.data()?['name'] ??
           uid.substring(0, uid.length.clamp(0, 8));
       _userNameCache[uid] = name;
@@ -215,41 +232,53 @@ class _ReelsPageState extends State<ReelsPage> {
   }
 
   Future<void> _loadReels() async {
-    setState(() { _loadError = ''; _isLoading = true; });
+    setState(() {
+      _loadError = '';
+      _isLoading = true;
+    });
     try {
       final ref = FirebaseStorage.instance.ref().child('Recorded');
       final result = await ref.listAll();
       final List<_ReelItem> items = [];
 
-      await Future.wait(result.prefixes.map((folder) async {
-        final uid = folder.name;
-        final username = await _getUserName(uid);
-        final videos = await folder.listAll();
-        await Future.wait(videos.items.map((video) async {
-          try {
-            final results = await Future.wait([
-              video.getDownloadURL(),
-              video.getMetadata(),
-            ]);
-            final url = results[0] as String;
-            final meta = results[1] as FullMetadata;
-            items.add(_ReelItem(
-              uid: uid,
-              username: username,
-              fileName: video.name,
-              videoName: video.name
-                  .replaceAll('.mp4', '').replaceAll('_', ' '),
-              downloadUrl: url,
-              updatedAt: meta.updated,
-            ));
-          } catch (e) {
-            debugPrint('Reels: error loading ${video.name}: $e');
-          }
-        }));
-      }));
+      await Future.wait(
+        result.prefixes.map((folder) async {
+          final uid = folder.name;
+          final username = await _getUserName(uid);
+          final videos = await folder.listAll();
+          await Future.wait(
+            videos.items.map((video) async {
+              try {
+                final results = await Future.wait([
+                  video.getDownloadURL(),
+                  video.getMetadata(),
+                ]);
+                final url = results[0] as String;
+                final meta = results[1] as FullMetadata;
+                items.add(
+                  _ReelItem(
+                    uid: uid,
+                    username: username,
+                    fileName: video.name,
+                    videoName: video.name
+                        .replaceAll('.mp4', '')
+                        .replaceAll('_', ' '),
+                    downloadUrl: url,
+                    updatedAt: meta.updated,
+                  ),
+                );
+              } catch (e) {
+                debugPrint('Reels: error loading ${video.name}: $e');
+              }
+            }),
+          );
+        }),
+      );
 
-      items.sort((a, b) =>
-          (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)));
+      items.sort(
+        (a, b) =>
+            (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)),
+      );
 
       if (mounted) {
         setState(() {
@@ -260,70 +289,130 @@ class _ReelsPageState extends State<ReelsPage> {
               : '';
         });
         if (items.isNotEmpty) {
-          _initReel(0);
+          _syncPlayersAround(0);
+          unawaited(_activateReel(0));
           // Pre-warm cache only for index 1 — do NOT open a player for it
-          if (items.length > 1) _prewarmCache(1);
+          _primeAround(0);
         }
       }
     } catch (e) {
       debugPrint('Load reels FATAL: $e');
       if (mounted) {
-        setState(() { _isLoading = false; _loadError = e.toString(); });
+        setState(() {
+          _isLoading = false;
+          _loadError = e.toString();
+        });
       }
     }
   }
 
-  Future<void> _initReel(int index) async {
+  Future<void> _prepareReel(int index) async {
     if (index < 0 || index >= _reels.length) return;
     final reel = _reels[index];
-
-    // Create the player if it was previously disposed
     reel.ensurePlayer();
+    final generation = reel.playerGeneration;
+    final startedPreparing = !reel.isInitialized && !reel.isPreparing;
 
-    if (reel.isInitialized) {
-      await reel.player.play();
-      return;
-    }
-
-    // ── Pause ALL other active players before starting this one ───────────
-    // Multiple players buffering simultaneously saturates the
-    // BLASTBufferQueue (max 6 slots). Pausing them first drains the queue.
-    for (int i = 0; i < _reels.length; i++) {
-      if (i != index && _reels[i].hasPlayer && _reels[i].isInitialized) {
-        _reels[i].player.pause();
-      }
+    if (startedPreparing && mounted && _currentIndex == index) {
+      setState(() {});
     }
 
     try {
-      final cached = _reelsCacheManager.getCachedFile(reel.fileName);
-      if (cached != null) {
-        debugPrint('Reels[$index]: playing from cache');
-        await reel.player.open(Media(cached.path), play: true);
-      } else {
-        debugPrint('Reels[$index]: streaming from URL');
-        await reel.player.open(Media(reel.downloadUrl), play: true);
-        _reelsCacheManager.downloadInBackground(reel.fileName, reel.downloadUrl);
-      }
+      await reel.prepare(() async {
+        final cached = _reelsCacheManager.getCachedFile(reel.fileName);
+        if (cached != null) {
+          debugPrint('Reels[$index]: priming from cache');
+          await reel.player.open(Media(cached.path), play: false);
+        } else {
+          debugPrint('Reels[$index]: priming from URL');
+          await reel.player.open(Media(reel.downloadUrl), play: false);
+          _reelsCacheManager.downloadInBackground(
+            reel.fileName,
+            reel.downloadUrl,
+          );
+        }
+      });
+
+      if (reel.playerGeneration != generation || !reel.hasPlayer) return;
       reel.isInitialized = true;
-      if (mounted) setState(() {});
+      if (mounted && _currentIndex == index) {
+        setState(() {});
+      }
     } catch (e) {
-      debugPrint('Init reel $index error: $e');
+      if (reel.playerGeneration == generation) {
+        reel.isInitialized = false;
+      }
+      debugPrint('Prepare reel $index error: $e');
     }
   }
 
+  Future<void> _activateReel(int index) async {
+    if (index < 0 || index >= _reels.length) return;
+    final requestToken = ++_playRequestToken;
+
+    for (int i = 0; i < _reels.length; i++) {
+      if (i != index && _reels[i].hasPlayer && _reels[i].isInitialized) {
+        unawaited(_reels[i].player.pause());
+      }
+    }
+
+    await _prepareReel(index);
+
+    if (!mounted ||
+        requestToken != _playRequestToken ||
+        _currentIndex != index ||
+        !_reels[index].hasPlayer) {
+      if (_reels[index].hasPlayer) {
+        unawaited(_reels[index].player.pause());
+      }
+      return;
+    }
+
+    try {
+      await _reels[index].player.play();
+    } catch (e) {
+      debugPrint('Activate reel $index error: $e');
+    }
+  }
+
+  void _syncPlayersAround(int centerIndex) {
+    for (int i = 0; i < _reels.length; i++) {
+      if ((i - centerIndex).abs() <= _keepAliveRadius) {
+        _reels[i].ensurePlayer();
+      } else if (_reels[i].hasPlayer) {
+        debugPrint(
+          'Reels: disposing player[$i] because it is ${(i - centerIndex).abs()} away from $centerIndex',
+        );
+        _reels[i].disposePlayer();
+      }
+    }
+  }
+
+  void _primeAround(int centerIndex) {
+    unawaited(_prepareReel(centerIndex + 1));
+    unawaited(_prepareReel(centerIndex - 1));
+    _prewarmCache(centerIndex + 2);
+    _prewarmCache(centerIndex - 2);
+  }
+
+  // ── Pause ALL other active players before starting this one ───────────
+  // Multiple players buffering simultaneously saturates the
+  // BLASTBufferQueue (max 6 slots). Pausing them first drains the queue.
   // Pre-warm = download to cache only. Never creates a Player.
   // Creating a Player just to preload allocates a SurfaceView and consumes
   // buffer slots even when not visible — that's what caused the overflow.
   void _prewarmCache(int index) {
     if (index < 0 || index >= _reels.length) return;
     _reelsCacheManager.downloadInBackground(
-        _reels[index].fileName, _reels[index].downloadUrl);
+      _reels[index].fileName,
+      _reels[index].downloadUrl,
+    );
   }
 
   void _onPageChanged(int index) {
     // 1. Pause the reel being left
     if (_currentIndex < _reels.length && _reels[_currentIndex].hasPlayer) {
-      _reels[_currentIndex].player.pause();
+      unawaited(_reels[_currentIndex].player.pause());
     }
 
     // 2. Dispose players outside the keep-alive window.
@@ -332,19 +421,20 @@ class _ReelsPageState extends State<ReelsPage> {
     for (int i = 0; i < _reels.length; i++) {
       if ((i - index).abs() > _keepAliveRadius && _reels[i].hasPlayer) {
         debugPrint(
-            'Reels: disposing player[$i] — ${(i - index).abs()} away from $index');
+          'Reels: disposing player[$i] — ${(i - index).abs()} away from $index',
+        );
         _reels[i].disposePlayer();
       }
     }
 
+    _syncPlayersAround(index);
     setState(() => _currentIndex = index);
 
     // 3. Play current reel
-    _initReel(index);
+    unawaited(_activateReel(index));
 
     // 4. Cache-only pre-warm for adjacent reels (safe, no buffer cost)
-    _prewarmCache(index + 1);
-    _prewarmCache(index - 1);
+    _primeAround(index);
   }
 
   String _getInitials(String name) {
@@ -358,8 +448,10 @@ class _ReelsPageState extends State<ReelsPage> {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: const Color(0xFF1A1A1A),
-        title: const Text('Cache',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Cache',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         content: Text(
           'Using ${_reelsCacheManager.fmtBytes(_reelsCacheManager.totalCacheBytes)} '
           'of cached video.\n\nVideos stream instantly and are saved locally '
@@ -370,8 +462,10 @@ class _ReelsPageState extends State<ReelsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel',
-                style: TextStyle(color: Colors.white54)),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white54),
+            ),
           ),
           TextButton(
             onPressed: () async {
@@ -382,15 +476,19 @@ class _ReelsPageState extends State<ReelsPage> {
               }
               if (mounted) {
                 setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Cache cleared'),
-                  backgroundColor: Color(0xFF00782B),
-                  duration: Duration(seconds: 2),
-                ));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Cache cleared'),
+                    backgroundColor: Color(0xFF00782B),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
               }
             },
-            child: const Text('Clear Cache',
-                style: TextStyle(color: Colors.redAccent)),
+            child: const Text(
+              'Clear Cache',
+              style: TextStyle(color: Colors.redAccent),
+            ),
           ),
         ],
       ),
@@ -412,7 +510,10 @@ class _ReelsPageState extends State<ReelsPage> {
         title: const Text(
           'KamAI Reels',
           style: TextStyle(
-              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
         ),
         centerTitle: true,
         actions: [
@@ -440,54 +541,61 @@ class _ReelsPageState extends State<ReelsPage> {
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF00782B)))
+              child: CircularProgressIndicator(color: Color(0xFF00782B)),
+            )
           : _reels.isEmpty
-              ? _emptyState()
-              : Stack(
-                  children: [
-                    PageView.builder(
-                      controller: _pageController,
-                      scrollDirection: Axis.vertical,
-                      itemCount: _reels.length,
-                      onPageChanged: _onPageChanged,
-                      itemBuilder: (context, index) {
-                        // Recreate player if it was disposed (scrolled far away)
-                        _reels[index].ensurePlayer();
-                        return _ReelCard(
-                          reel: _reels[index],
-                          isActive: index == _currentIndex,
-                          getInitials: _getInitials,
-                          isOwn: _reels[index].uid ==
-                              FirebaseAuth.instance.currentUser?.uid,
-                          onLike: () => setState(
-                              () => _reels[index].isLiked =
-                                  !_reels[index].isLiked),
-                        );
-                      },
-                    ),
-                    Positioned(
-                      bottom: MediaQuery.of(context).padding.bottom + 20,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: GestureDetector(
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const CustomLibraryScreen())),
-                          child: Container(
-                            width: 56,
-                            height: 56,
-                            decoration: const BoxDecoration(
-                                color: Colors.white, shape: BoxShape.circle),
-                            child: const Icon(Icons.add,
-                                color: Color(0xFF00782B), size: 30),
-                          ),
+          ? _emptyState()
+          : Stack(
+              children: [
+                PageView.builder(
+                  controller: _pageController,
+                  scrollDirection: Axis.vertical,
+                  itemCount: _reels.length,
+                  onPageChanged: _onPageChanged,
+                  itemBuilder: (context, index) {
+                    return _ReelCard(
+                      reel: _reels[index],
+                      isActive: index == _currentIndex,
+                      getInitials: _getInitials,
+                      isOwn:
+                          _reels[index].uid ==
+                          FirebaseAuth.instance.currentUser?.uid,
+                      onLike: () => setState(
+                        () => _reels[index].isLiked = !_reels[index].isLiked,
+                      ),
+                    );
+                  },
+                ),
+                Positioned(
+                  bottom: MediaQuery.of(context).padding.bottom + 20,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CustomLibraryScreen(),
+                        ),
+                      ),
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.add,
+                          color: Color(0xFF00782B),
+                          size: 30,
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
+              ],
+            ),
     );
   }
 
@@ -498,17 +606,25 @@ class _ReelsPageState extends State<ReelsPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.video_library_outlined,
-                color: Colors.white24, size: 80),
+            const Icon(
+              Icons.video_library_outlined,
+              color: Colors.white24,
+              size: 80,
+            ),
             const SizedBox(height: 16),
-            const Text('No reels yet.',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500)),
+            const Text(
+              'No reels yet.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             const SizedBox(height: 8),
-            const Text('Record your first sign to see it here.',
-                style: TextStyle(color: Colors.white54, fontSize: 13)),
+            const Text(
+              'Record your first sign to see it here.',
+              style: TextStyle(color: Colors.white54, fontSize: 13),
+            ),
             if (_loadError.isNotEmpty) ...[
               const SizedBox(height: 16),
               Container(
@@ -518,38 +634,53 @@ class _ReelsPageState extends State<ReelsPage> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.red.withOpacity(0.4)),
                 ),
-                child: Column(children: [
-                  const Row(children: [
-                    Icon(Icons.error_outline, color: Colors.red, size: 16),
-                    SizedBox(width: 6),
-                    Text('Error loading reels:',
-                        style: TextStyle(
+                child: Column(
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.error_outline, color: Colors.red, size: 16),
+                        SizedBox(width: 6),
+                        Text(
+                          'Error loading reels:',
+                          style: TextStyle(
                             color: Colors.red,
                             fontSize: 12,
-                            fontWeight: FontWeight.bold)),
-                  ]),
-                  const SizedBox(height: 6),
-                  Text(_loadError,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _loadError,
                       style: const TextStyle(
-                          color: Colors.white54, fontSize: 11),
-                      textAlign: TextAlign.center),
-                ]),
+                        color: Colors.white54,
+                        fontSize: 11,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
               ),
             ],
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(
-                      builder: (_) => const CustomLibraryScreen())),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CustomLibraryScreen()),
+              ),
               icon: const Icon(Icons.videocam, size: 18),
               label: const Text('Record a Sign'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF00782B),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 28, vertical: 14),
+                  horizontal: 28,
+                  vertical: 14,
+                ),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30)),
+                  borderRadius: BorderRadius.circular(30),
+                ),
               ),
             ),
           ],
@@ -583,6 +714,8 @@ class _ReelItem {
   final DateTime? updatedAt;
   bool isInitialized = false;
   bool isLiked = false;
+  Future<void>? _prepareFuture;
+  int _playerGeneration = 0;
 
   Player? _player;
   VideoController? _videoController;
@@ -597,6 +730,8 @@ class _ReelItem {
   });
 
   bool get hasPlayer => _player != null;
+  bool get isPreparing => _prepareFuture != null;
+  int get playerGeneration => _playerGeneration;
 
   Player get player {
     assert(_player != null, 'Call ensurePlayer() before accessing player');
@@ -604,23 +739,43 @@ class _ReelItem {
   }
 
   VideoController get videoController {
-    assert(_videoController != null,
-        'Call ensurePlayer() before accessing videoController');
+    assert(
+      _videoController != null,
+      'Call ensurePlayer() before accessing videoController',
+    );
     return _videoController!;
   }
 
   /// Creates the Player and VideoController if they don't exist yet.
   void ensurePlayer() {
     if (_player != null) return;
+    _playerGeneration++;
     _player = Player();
     _videoController = VideoController(_player!);
-    _player!.setPlaylistMode(PlaylistMode.single);
+    unawaited(_player!.setPlaylistMode(PlaylistMode.single));
+  }
+
+  Future<void> prepare(Future<void> Function() loader) {
+    if (isInitialized) return Future.value();
+    final existing = _prepareFuture;
+    if (existing != null) return existing;
+
+    late final Future<void> future;
+    future = loader().whenComplete(() {
+      if (identical(_prepareFuture, future)) {
+        _prepareFuture = null;
+      }
+    });
+    _prepareFuture = future;
+    return future;
   }
 
   /// Fully disposes the Player and VideoController, releasing their
   /// SurfaceView buffer slots back to the hardware queue.
   void disposePlayer() {
-    _player?.dispose();
+    _playerGeneration++;
+    _prepareFuture = null;
+    unawaited(_player?.dispose());
     _player = null;
     _videoController = null;
     isInitialized = false;
@@ -654,8 +809,10 @@ class _ReelCardState extends State<_ReelCard> {
   void _onDoubleTap() {
     if (!widget.reel.isLiked) widget.onLike();
     setState(() => _showHeart = true);
-    Future.delayed(const Duration(milliseconds: 700),
-        () => mounted ? setState(() => _showHeart = false) : null);
+    Future.delayed(
+      const Duration(milliseconds: 700),
+      () => mounted ? setState(() => _showHeart = false) : null,
+    );
   }
 
   @override
@@ -683,10 +840,12 @@ class _ReelCardState extends State<_ReelCard> {
               fit: BoxFit.cover,
             ),
 
-          if (!widget.reel.isInitialized)
+          if (widget.isActive && !widget.reel.isInitialized)
             const Center(
               child: CircularProgressIndicator(
-                  color: Color(0xFF00782B), strokeWidth: 2),
+                color: Color(0xFF00782B),
+                strokeWidth: 2,
+              ),
             ),
 
           const Positioned.fill(
@@ -712,7 +871,11 @@ class _ReelCardState extends State<_ReelCard> {
               child: AnimatedOpacity(
                 opacity: _showHeart ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 250),
-                child: const Icon(Icons.favorite, color: Colors.white, size: 80),
+                child: const Icon(
+                  Icons.favorite,
+                  color: Colors.white,
+                  size: 80,
+                ),
               ),
             ),
 
@@ -724,42 +887,49 @@ class _ReelCardState extends State<_ReelCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00782B),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    child: Center(
-                      child: Text(
-                        widget.getInitials(widget.reel.username),
-                        style: const TextStyle(
+                Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00782B),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Center(
+                        child: Text(
+                          widget.getInitials(widget.reel.username),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11,
-                            fontWeight: FontWeight.bold),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      widget.reel.username,
-                      style: const TextStyle(
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        widget.reel.username,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14,
-                          fontWeight: FontWeight.bold),
-                      overflow: TextOverflow.ellipsis,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Text(
                   widget.reel.videoName,
                   style: const TextStyle(
-                      color: Colors.white, fontSize: 13, height: 1.4),
+                    color: Colors.white,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -770,34 +940,42 @@ class _ReelCardState extends State<_ReelCard> {
           Positioned(
             right: 12,
             bottom: 100,
-            child: Column(children: [
-              GestureDetector(
-                onTap: widget.onLike,
-                child: Icon(
-                  widget.reel.isLiked
-                      ? Icons.favorite
-                      : Icons.favorite_border,
-                  color: widget.reel.isLiked ? Colors.red : Colors.white,
-                  size: 30,
+            child: Column(
+              children: [
+                GestureDetector(
+                  onTap: widget.onLike,
+                  child: Icon(
+                    widget.reel.isLiked
+                        ? Icons.favorite
+                        : Icons.favorite_border,
+                    color: widget.reel.isLiked ? Colors.red : Colors.white,
+                    size: 30,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 28),
-              GestureDetector(
-                onTap: () {},
-                child: const Icon(Icons.chat_bubble_outline_rounded,
-                    color: Colors.white, size: 28),
-              ),
-              const SizedBox(height: 28),
-              GestureDetector(
-                onTap: () {},
-                child: Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()..scale(-1.0, 1.0),
-                  child: const Icon(Icons.reply_rounded,
-                      color: Colors.white, size: 28),
+                const SizedBox(height: 28),
+                GestureDetector(
+                  onTap: () {},
+                  child: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
                 ),
-              ),
-            ]),
+                const SizedBox(height: 28),
+                GestureDetector(
+                  onTap: () {},
+                  child: Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.identity()..scale(-1.0, 1.0),
+                    child: const Icon(
+                      Icons.reply_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
