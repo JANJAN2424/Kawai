@@ -1748,6 +1748,27 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
               children: [
                 _buildLobbyLeaderboardHeroCard(),
                 const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _startQuizFromLobby,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text(
+                      'Start Quiz',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00782B),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 _buildLobbyRecentSessionsCard(),
                 const SizedBox(height: 16),
                 _buildLobbyTopScoresCard(),
