@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:kamai/services/auth_session_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -27,7 +27,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) { return; }
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
     setState(() => _isLoading = true);
 
@@ -36,9 +38,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
       UserCredential userCredential = await FirebaseAuth.instance
           .signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
 
       debugPrint('Login successful! User ID: ${userCredential.user?.uid}'); // ✅
       debugPrint('Email verified: ${userCredential.user?.emailVerified}'); // ✅
@@ -47,14 +49,18 @@ class _LoginScreenState extends State<LoginScreen> {
         debugPrint('Email not verified. Signing out...'); // ✅
         await FirebaseAuth.instance.signOut();
 
-        if (!mounted) { return; } // ✅ Fix: guard before context use
+        if (!mounted) {
+          return;
+        } // ✅ Fix: guard before context use
         _showEmailNotVerifiedDialog(userCredential.user);
         setState(() => _isLoading = false);
         return;
       }
 
       debugPrint('Email verified! Navigating to home...'); // ✅
-      if (!mounted) { return; } // ✅ Fix: guard before context use
+      if (!mounted) {
+        return;
+      } // ✅ Fix: guard before context use
       Navigator.pushReplacementNamed(context, '/home');
     } on FirebaseAuthException catch (e) {
       debugPrint('Firebase Auth Error: ${e.code} - ${e.message}'); // ✅
@@ -103,7 +109,9 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } finally {
-      if (mounted) { setState(() => _isLoading = false); }
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -179,16 +187,20 @@ class _LoginScreenState extends State<LoginScreen> {
             TextButton(
               onPressed: () async {
                 try {
-                  debugPrint('Resending verification email to: ${user?.email}'); // ✅
+                  debugPrint(
+                    'Resending verification email to: ${user?.email}',
+                  ); // ✅
                   await user?.sendEmailVerification();
                   debugPrint('Verification email resent successfully'); // ✅
 
-                  if (context.mounted) { // ✅ Fix: context.mounted inside dialog
+                  if (context.mounted) {
+                    // ✅ Fix: context.mounted inside dialog
                     Navigator.of(context).pop();
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                            'Verification email sent! Please check your Gmail.'),
+                          'Verification email sent! Please check your Gmail.',
+                        ),
                         backgroundColor: Colors.green,
                         duration: Duration(seconds: 4),
                       ),
@@ -196,7 +208,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   }
                 } catch (e) {
                   debugPrint('Error resending verification email: $e'); // ✅
-                  if (context.mounted) { // ✅ Fix: context.mounted inside dialog
+                  if (context.mounted) {
+                    // ✅ Fix: context.mounted inside dialog
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text('Failed to send email: $e'),
@@ -228,8 +241,8 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isGoogleLoading = true);
 
     try {
-      final GoogleSignIn googleSignIn = GoogleSignIn(scopes: ['email']);
-      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      final googleUser =
+          await AuthSessionService.promptGoogleAccountSelection();
 
       if (googleUser == null) {
         debugPrint('Google sign-in cancelled by user'); // ✅
@@ -239,18 +252,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
       debugPrint('Google user signed in: ${googleUser.email}'); // ✅
 
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      final googleAuth = await googleUser.authentication;
 
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      final UserCredential userCredential =
-          await FirebaseAuth.instance.signInWithCredential(credential);
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithCredential(credential);
 
-      debugPrint('Firebase sign-in successful: ${userCredential.user?.uid}'); // ✅
+      debugPrint(
+        'Firebase sign-in successful: ${userCredential.user?.uid}',
+      ); // ✅
 
       final userDoc = await FirebaseFirestore.instance
           .collection('users')
@@ -262,50 +276,51 @@ class _LoginScreenState extends State<LoginScreen> {
             .collection('users')
             .doc(userCredential.user!.uid)
             .set({
-          'name': userCredential.user!.displayName ?? 'Google User',
-          'email': userCredential.user!.email ?? '',
-          'username':
-              userCredential.user!.email?.split('@')[0].toLowerCase() ?? 'user',
-          'profileImageUrl': userCredential.user!.photoURL ?? '',
-          'authProvider': 'google',
-          'verified': true,
-          'isActive': true,
-          'accountStatus': 'active',
-          'createdAt': FieldValue.serverTimestamp(),
-          'lastUpdated': FieldValue.serverTimestamp(),
-          'userType': 'Person wanting to learn',
-          'languagePreference': 'Filipino Sign Language (FSL)',
-          'gender': 'Other',
-          'dateOfBirth': '',
-          'phoneNumber': '',
-          'address': '',
-          'region': 'NCR',
-          'bio': '',
-          'profileComplete': false,
-          'lessonsCompleted': 0,
-          'quizzesCompleted': 0,
-          'totalScore': 0,
-          'learningStreak': 0,
-          'lastLoginDate': FieldValue.serverTimestamp(),
-          'notificationsEnabled': true,
-          'darkModeEnabled': false,
-          'soundEnabled': true,
-          'level': 'Beginner',
-          'badges': [],
-          'achievements': [],
-        });
+              'name': userCredential.user!.displayName ?? 'Google User',
+              'email': userCredential.user!.email ?? '',
+              'username':
+                  userCredential.user!.email?.split('@')[0].toLowerCase() ??
+                  'user',
+              'profileImageUrl': userCredential.user!.photoURL ?? '',
+              'authProvider': 'google',
+              'verified': true,
+              'isActive': true,
+              'accountStatus': 'active',
+              'createdAt': FieldValue.serverTimestamp(),
+              'lastUpdated': FieldValue.serverTimestamp(),
+              'userType': 'Person wanting to learn',
+              'languagePreference': 'Filipino Sign Language (FSL)',
+              'gender': 'Other',
+              'dateOfBirth': '',
+              'phoneNumber': '',
+              'address': '',
+              'region': 'NCR',
+              'bio': '',
+              'profileComplete': false,
+              'lessonsCompleted': 0,
+              'quizzesCompleted': 0,
+              'totalScore': 0,
+              'learningStreak': 0,
+              'lastLoginDate': FieldValue.serverTimestamp(),
+              'notificationsEnabled': true,
+              'darkModeEnabled': false,
+              'soundEnabled': true,
+              'level': 'Beginner',
+              'badges': [],
+              'achievements': [],
+            });
         debugPrint('New Google user profile created in Firestore'); // ✅
       } else {
         await FirebaseFirestore.instance
             .collection('users')
             .doc(userCredential.user!.uid)
-            .update({
-          'lastLoginDate': FieldValue.serverTimestamp(),
-        });
+            .update({'lastLoginDate': FieldValue.serverTimestamp()});
         debugPrint('Existing Google user logged in'); // ✅
       }
 
-      if (!mounted) { return; } // ✅ Fix: guard before context use
+      if (!mounted) {
+        return;
+      } // ✅ Fix: guard before context use
       Navigator.pushReplacementNamed(context, '/home');
     } on FirebaseAuthException catch (e) {
       debugPrint('Firebase Auth Error: ${e.code} - ${e.message}'); // ✅
@@ -352,7 +367,9 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } finally {
-      if (mounted) { setState(() => _isGoogleLoading = false); }
+      if (mounted) {
+        setState(() => _isGoogleLoading = false);
+      }
     }
   }
 
@@ -382,8 +399,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Icon(Icons.sign_language,
-                            size: 60, color: Colors.white),
+                        child: const Icon(
+                          Icons.sign_language,
+                          size: 60,
+                          color: Colors.white,
+                        ),
                       );
                     },
                   ),
@@ -403,7 +423,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelStyle: TextStyle(color: Colors.grey),
                         border: InputBorder.none,
                         contentPadding: EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 16),
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
@@ -429,7 +451,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelStyle: const TextStyle(color: Colors.grey),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 16),
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscurePassword
@@ -439,7 +463,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           onPressed: () {
                             setState(
-                                () => _obscurePassword = !_obscurePassword);
+                              () => _obscurePassword = !_obscurePassword,
+                            );
                           },
                         ),
                       ),
@@ -491,21 +516,21 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(
                     children: [
                       Expanded(
-                          child: Divider(
-                              color: Colors.white.withOpacity(0.5))),
+                        child: Divider(color: Colors.white.withOpacity(0.5)),
+                      ),
                       Padding(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Text(
                           "Don't have an account?",
                           style: TextStyle(
-                              color: Colors.white.withOpacity(0.8),
-                              fontSize: 12),
+                            color: Colors.white.withOpacity(0.8),
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                       Expanded(
-                          child: Divider(
-                              color: Colors.white.withOpacity(0.5))),
+                        child: Divider(color: Colors.white.withOpacity(0.5)),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -515,8 +540,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: double.infinity,
                     height: 50,
                     child: ElevatedButton.icon(
-                      onPressed:
-                          _isGoogleLoading ? null : _handleGoogleSignIn,
+                      onPressed: _isGoogleLoading ? null : _handleGoogleSignIn,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: Colors.black87,
@@ -539,8 +563,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               height: 24,
                               width: 24,
                               errorBuilder: (context, error, stackTrace) {
-                                return const Icon(Icons.g_mobiledata,
-                                    size: 24, color: Colors.blue);
+                                return const Icon(
+                                  Icons.g_mobiledata,
+                                  size: 24,
+                                  color: Colors.blue,
+                                );
                               },
                             ),
                       label: Text(

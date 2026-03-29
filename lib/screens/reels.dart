@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:kamai/customlibrary/custom_library.dart';
+import 'package:kamai/screens/reels_profile_page.dart';
 
 // ─── Cache Manager ────────────────────────────────────────────────────────────
 class _ReelsCacheManager {
@@ -189,7 +189,7 @@ class _ReelsPageState extends State<ReelsPage> {
   bool _isLoading = true;
   int _currentIndex = 0;
   int _playRequestToken = 0;
-  final Map<String, String> _userNameCache = {};
+  final Map<String, ReelsUserProfileData> _userProfileCache = {};
   String _loadError = '';
 
   // ── BLASTBufferQueue fix ───────────────────────────────────────────────────
@@ -213,22 +213,108 @@ class _ReelsPageState extends State<ReelsPage> {
     super.dispose();
   }
 
-  Future<String> _getUserName(String uid) async {
-    if (_userNameCache.containsKey(uid)) return _userNameCache[uid]!;
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .get();
-      final name =
-          doc.data()?['username'] ??
-          doc.data()?['name'] ??
-          uid.substring(0, uid.length.clamp(0, 8));
-      _userNameCache[uid] = name;
-      return name;
-    } catch (_) {
-      return uid.substring(0, uid.length.clamp(0, 8));
+  Future<ReelsUserProfileData> _getUserProfile(String uid) async {
+    final cached = _userProfileCache[uid];
+    if (cached != null) {
+      return cached;
     }
+
+    final profile = await ReelsSocialService.loadUserProfile(uid: uid);
+    _userProfileCache[uid] = profile;
+    return profile;
+  }
+
+  void _showSnackBar(String message, {Color backgroundColor = const Color(0xFF00782B)}) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: backgroundColor,
+      ),
+    );
+  }
+
+  Future<void> _toggleLike(int index) async {
+    if (index < 0 || index >= _reels.length) {
+      return;
+    }
+
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId == null) {
+      _showSnackBar(
+        'You must be logged in to like reels.',
+        backgroundColor: Colors.red,
+      );
+      return;
+    }
+
+    final reel = _reels[index];
+    if (reel.isLikeBusy) {
+      return;
+    }
+
+    setState(() => reel.isLikeBusy = true);
+    try {
+      final socialState = await ReelsSocialService.toggleLike(
+        ownerUid: reel.uid,
+        fileName: reel.fileName,
+        currentUserId: currentUserId,
+        videoName: reel.videoName,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        reel.isLiked = socialState.isLiked;
+        reel.likeCount = socialState.likeCount;
+      });
+    } catch (e) {
+      _showSnackBar(
+        'Unable to update likes right now.',
+        backgroundColor: Colors.red,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => reel.isLikeBusy = false);
+      }
+    }
+  }
+
+  Future<void> _openProfile(_ReelItem reel) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReelsProfilePage(
+          userId: reel.uid,
+          initialDisplayName: reel.displayName,
+          initialUsername: reel.username,
+          initialProfileImageUrl: reel.profileImageUrl,
+          initialRoleLabel: reel.roleLabel,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openComments(int index) async {
+    if (index < 0 || index >= _reels.length) {
+      return;
+    }
+
+    final reel = _reels[index];
+    await showReelCommentsSheet(
+      context,
+      ownerUid: reel.uid,
+      fileName: reel.fileName,
+      videoName: reel.videoName,
+      onCommentCountChanged: (commentCount) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => reel.commentCount = commentCount);
+      },
+    );
   }
 
   Future<void> _loadReels() async {
@@ -237,6 +323,7 @@ class _ReelsPageState extends State<ReelsPage> {
       _isLoading = true;
     });
     try {
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
       final ref = FirebaseStorage.instance.ref().child('Recorded');
       final result = await ref.listAll();
       final List<_ReelItem> items = [];
@@ -244,7 +331,7 @@ class _ReelsPageState extends State<ReelsPage> {
       await Future.wait(
         result.prefixes.map((folder) async {
           final uid = folder.name;
-          final username = await _getUserName(uid);
+          final profile = await _getUserProfile(uid);
           final videos = await folder.listAll();
           await Future.wait(
             videos.items.map((video) async {
@@ -252,19 +339,31 @@ class _ReelsPageState extends State<ReelsPage> {
                 final results = await Future.wait([
                   video.getDownloadURL(),
                   video.getMetadata(),
+                  ReelsSocialService.loadReelSocialState(
+                    ownerUid: uid,
+                    fileName: video.name,
+                    currentUserId: currentUserId,
+                  ),
                 ]);
                 final url = results[0] as String;
                 final meta = results[1] as FullMetadata;
+                final socialState = results[2] as ReelsSocialState;
                 items.add(
                   _ReelItem(
                     uid: uid,
-                    username: username,
+                    displayName: profile.displayName,
+                    username: profile.username,
+                    profileImageUrl: profile.profileImageUrl,
+                    roleLabel: profile.roleLabel,
                     fileName: video.name,
                     videoName: video.name
                         .replaceAll('.mp4', '')
                         .replaceAll('_', ' '),
                     downloadUrl: url,
                     updatedAt: meta.updated,
+                    likeCount: socialState.likeCount,
+                    commentCount: socialState.commentCount,
+                    isLiked: socialState.isLiked,
                   ),
                 );
               } catch (e) {
@@ -508,7 +607,7 @@ class _ReelsPageState extends State<ReelsPage> {
           icon: const Icon(Icons.arrow_back, color: Colors.white),
         ),
         title: const Text(
-          'KamAI Reels',
+          'KawAI Reels',
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
@@ -517,16 +616,17 @@ class _ReelsPageState extends State<ReelsPage> {
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            onPressed: _showCacheOptions,
-            icon: const Icon(Icons.storage_rounded, color: Colors.white),
-            tooltip: 'Cache',
-          ),
+          // IconButton(
+          //   onPressed: _showCacheOptions,
+          //   icon: const Icon(Icons.storage_rounded, color: Colors.white),
+          //   tooltip: 'Cache',
+          // ),
           IconButton(
             onPressed: () {
               for (final r in _reels) {
                 r.disposePlayer();
               }
+              _userProfileCache.clear();
               setState(() {
                 _reels = [];
                 _isLoading = true;
@@ -557,12 +657,9 @@ class _ReelsPageState extends State<ReelsPage> {
                       reel: _reels[index],
                       isActive: index == _currentIndex,
                       getInitials: _getInitials,
-                      isOwn:
-                          _reels[index].uid ==
-                          FirebaseAuth.instance.currentUser?.uid,
-                      onLike: () => setState(
-                        () => _reels[index].isLiked = !_reels[index].isLiked,
-                      ),
+                      onLike: () => _toggleLike(index),
+                      onOpenComments: () => _openComments(index),
+                      onOpenProfile: () => _openProfile(_reels[index]),
                     );
                   },
                 ),
@@ -707,13 +804,19 @@ class _ReelsPageState extends State<ReelsPage> {
 //
 class _ReelItem {
   final String uid;
+  final String displayName;
   final String username;
+  final String? profileImageUrl;
+  final String roleLabel;
   final String fileName;
   final String videoName;
   final String downloadUrl;
   final DateTime? updatedAt;
   bool isInitialized = false;
-  bool isLiked = false;
+  bool isLiked;
+  int likeCount;
+  int commentCount;
+  bool isLikeBusy = false;
   Future<void>? _prepareFuture;
   int _playerGeneration = 0;
 
@@ -722,11 +825,17 @@ class _ReelItem {
 
   _ReelItem({
     required this.uid,
+    required this.displayName,
     required this.username,
+    required this.profileImageUrl,
+    required this.roleLabel,
     required this.fileName,
     required this.videoName,
     required this.downloadUrl,
     required this.updatedAt,
+    required this.likeCount,
+    required this.commentCount,
+    required this.isLiked,
   });
 
   bool get hasPlayer => _player != null;
@@ -787,16 +896,18 @@ class _ReelItem {
 class _ReelCard extends StatefulWidget {
   final _ReelItem reel;
   final bool isActive;
-  final bool isOwn;
   final String Function(String) getInitials;
-  final VoidCallback onLike;
+  final Future<void> Function() onLike;
+  final VoidCallback onOpenComments;
+  final VoidCallback onOpenProfile;
 
   const _ReelCard({
     required this.reel,
     required this.isActive,
-    required this.isOwn,
     required this.getInitials,
     required this.onLike,
+    required this.onOpenComments,
+    required this.onOpenProfile,
   });
 
   @override
@@ -807,11 +918,42 @@ class _ReelCardState extends State<_ReelCard> {
   bool _showHeart = false;
 
   void _onDoubleTap() {
-    if (!widget.reel.isLiked) widget.onLike();
+    if (!widget.reel.isLiked) {
+      unawaited(widget.onLike());
+    }
     setState(() => _showHeart = true);
     Future.delayed(
       const Duration(milliseconds: 700),
       () => mounted ? setState(() => _showHeart = false) : null,
+    );
+  }
+
+  Widget _buildAvatar() {
+    final imageUrl = widget.reel.profileImageUrl;
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      return ClipOval(
+        child: Image.network(
+          imageUrl,
+          width: 36,
+          height: 36,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _buildInitialsAvatar(),
+        ),
+      );
+    }
+    return _buildInitialsAvatar();
+  }
+
+  Widget _buildInitialsAvatar() {
+    return Center(
+      child: Text(
+        widget.getInitials(widget.reel.displayName),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 
@@ -887,48 +1029,53 @@ class _ReelCardState extends State<_ReelCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF00782B),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
+                GestureDetector(
+                  onTap: widget.onOpenProfile,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF00782B),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: _buildAvatar(),
                       ),
-                      child: Center(
+                      const SizedBox(width: 8),
+                      Flexible(
                         child: Text(
-                          widget.getInitials(widget.reel.username),
+                          widget.reel.username,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
+                            fontSize: 14,
                             fontWeight: FontWeight.bold,
                           ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        widget.reel.username,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
+                Text(
+                  '${widget.reel.likeCount} likes',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
                 Text(
                   widget.reel.videoName,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
-                    height: 1.4,
+                    height: 1.35,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -943,22 +1090,48 @@ class _ReelCardState extends State<_ReelCard> {
             child: Column(
               children: [
                 GestureDetector(
-                  onTap: widget.onLike,
-                  child: Icon(
-                    widget.reel.isLiked
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    color: widget.reel.isLiked ? Colors.red : Colors.white,
-                    size: 30,
+                  onTap: () => unawaited(widget.onLike()),
+                  child: Column(
+                    children: [
+                      Icon(
+                        widget.reel.isLiked
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        color: widget.reel.isLiked ? Colors.red : Colors.white,
+                        size: 30,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${widget.reel.likeCount}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 28),
                 GestureDetector(
-                  onTap: () {},
-                  child: const Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    color: Colors.white,
-                    size: 28,
+                  onTap: widget.onOpenComments,
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${widget.reel.commentCount}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -967,11 +1140,11 @@ class _ReelCardState extends State<_ReelCard> {
                   child: Transform(
                     alignment: Alignment.center,
                     transform: Matrix4.identity()..scale(-1.0, 1.0),
-                    child: const Icon(
-                      Icons.reply_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
+                    // child: const Icon(
+                    //   Icons.reply_rounded,
+                    //   color: Colors.white,
+                    //   size: 28,
+                    // ),
                   ),
                 ),
               ],

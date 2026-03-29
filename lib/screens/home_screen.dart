@@ -6,6 +6,7 @@ import 'package:kamai/learnscreens/Letters/letter.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
 import 'package:kamai/screens/camera_flashcard_screen.dart';
 import 'package:kamai/screens/camera_recognition/ai_kam_screen.dart';
+import 'package:kamai/screens/settings_page.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,7 +18,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String userName = 'User';
   String userInitials = 'U';
-  String? userPhotoUrl;   // ← NEW: holds the Gmail/Google photo URL
+  String? userPhotoUrl; // ← NEW: holds the Gmail/Google photo URL
   bool isLoading = true;
 
   @override
@@ -43,7 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() {
             userName = name;
             userInitials = _getInitials(name);
-            userPhotoUrl = photo;          // ← store it
+            userPhotoUrl = photo; // ← store it
             isLoading = false;
           });
         } else {
@@ -84,12 +85,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return parts.isNotEmpty ? parts[0] : userName;
   }
 
+  // ignore: unused_element
   Future<void> _handleLogout() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Log Out'),
         content: const Text('Are you sure you want to log out?'),
         actions: [
@@ -118,7 +119,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ── Helper: builds the profile avatar shown in the bottom nav ───
   Widget _buildProfileAvatar() {
-    final hasPhoto = !isLoading && userPhotoUrl != null && userPhotoUrl!.isNotEmpty;
+    final hasPhoto =
+        !isLoading && userPhotoUrl != null && userPhotoUrl!.isNotEmpty;
 
     return Container(
       width: 56,
@@ -153,8 +155,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         height: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.white54),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white54,
+                          ),
                         ),
                       ),
                     ),
@@ -195,16 +198,13 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Image.asset(
               'assets/bg.png',
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) =>
-                  Container(color: Colors.grey[100]),
+              errorBuilder: (_, __, ___) => Container(color: Colors.grey[100]),
             ),
           ),
 
           // ── White overlay for readability ────────────────────────
           Positioned.fill(
-            child: Container(
-              color: Colors.white.withOpacity(0.40),
-            ),
+            child: Container(color: Colors.white.withOpacity(0.40)),
           ),
 
           // ── All content ──────────────────────────────────────────
@@ -225,18 +225,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     child: Row(
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.code,
-                            color: Colors.white,
-                            size: 24,
-                          ),
+                        const Icon(
+                          Icons.info_outline_rounded,
+                          color: Colors.white,
+                          size: 24,
                         ),
                         const Expanded(
                           child: Column(
@@ -244,7 +236,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               Text(
                                 'KawAI',
                                 style: TextStyle(
-                                  fontSize: 26,
+                                  fontSize: 30,
                                   fontWeight: FontWeight.bold,
                                   color: Colors.white,
                                 ),
@@ -252,16 +244,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               Text(
                                 'Dashboard',
                                 style: TextStyle(
-                                    fontSize: 13, color: Colors.white70),
+                                  fontSize: 15,
+                                  color: Colors.white70,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        GestureDetector(
-                          onTap: _handleLogout,
-                          child: const Icon(Icons.logout_rounded,
-                              color: Colors.white, size: 26),
-                        ),
+                        const SizedBox(width: 30),
                       ],
                     ),
                   ),
@@ -277,7 +267,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 16),
+                            horizontal: 20,
+                            vertical: 16,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.92),
                             borderRadius: BorderRadius.circular(20),
@@ -296,15 +288,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 width: 36,
                                 height: 36,
                                 errorBuilder: (_, __, ___) => const Text(
-                                    '🖐',
-                                    style: TextStyle(fontSize: 30)),
+                                  '🖐',
+                                  style: TextStyle(fontSize: 30),
+                                ),
                               ),
                               const SizedBox(width: 12),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    isLoading ? 'Hi, User!' : 'Hi, $_firstName!',
+                                    isLoading
+                                        ? 'Hi, User!'
+                                        : 'Hi, $_firstName!',
                                     style: const TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.bold,
@@ -333,7 +328,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) => const AIKamScreen()),
+                              builder: (_) => const AIKamScreen(),
+                            ),
                           ),
                         ),
 
@@ -341,11 +337,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
                         _bigButton(
                           icon: Icons.movie_creation_outlined,
-                          label: 'KamAI Reels',
+                          label: 'KawAI Reels',
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) => const ReelsPage()),
+                              builder: (_) => const ReelsPage(),
+                            ),
                           ),
                         ),
 
@@ -371,7 +368,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) => const CameraFlashcardScreen()),
+                              builder: (_) => const CameraFlashcardScreen(),
+                            ),
                           ),
                         ),
 
@@ -383,7 +381,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) => const NumbersScreen()),
+                              builder: (_) => const NumbersScreen(),
+                            ),
                           ),
                         ),
 
@@ -395,7 +394,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) => const LettersScreen()),
+                              builder: (_) => const LettersScreen(),
+                            ),
                           ),
                         ),
 
@@ -443,7 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            _buildProfileAvatar(),   // ← replaced the old Container
+                            _buildProfileAvatar(), // ← replaced the old Container
                             const SizedBox(height: 4),
                             const Text(
                               'My Profile',
@@ -459,7 +459,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
                       // Settings icon
                       GestureDetector(
-                        onTap: () {},
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SettingsPage(),
+                          ),
+                        ),
                         child: const Padding(
                           padding: EdgeInsets.only(bottom: 6),
                           child: Icon(

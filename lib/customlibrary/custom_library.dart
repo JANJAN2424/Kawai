@@ -14,6 +14,12 @@ class CustomLibraryScreen extends StatefulWidget {
 }
 
 class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
+  // Record with a lighter profile so the uploaded file is already compressed.
+  static const ResolutionPreset _recordingResolution =
+      ResolutionPreset.medium;
+  static const int _recordingFps = 24;
+  static const int _recordingVideoBitrate = 1000000;
+  static const int _recordingAudioBitrate = 48000;
   CameraController? _controller;
   List<CameraDescription>? _cameras;
   bool _isRecording = false;
@@ -30,21 +36,34 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
     _initializeCamera();
   }
 
+  CameraController _buildCameraController(CameraDescription camera) {
+    return CameraController(
+      camera,
+      _recordingResolution,
+      enableAudio: true,
+      fps: _recordingFps,
+      videoBitrate: _recordingVideoBitrate,
+      audioBitrate: _recordingAudioBitrate,
+    );
+  }
+
   Future<void> _initializeCamera() async {
     _cameras = await availableCameras();
-    if (_cameras!.isEmpty) { return; }
+    if (_cameras!.isEmpty) {
+      return;
+    }
 
-    _controller = CameraController(
-      _cameras!.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.front,
-        orElse: () => _cameras![0],
-      ),
-      ResolutionPreset.max,
-      enableAudio: true,
+    final camera = _cameras!.firstWhere(
+      (camera) => camera.lensDirection == CameraLensDirection.front,
+      orElse: () => _cameras![0],
     );
+    _controller = _buildCameraController(camera);
 
     await _controller!.initialize();
-    if (mounted) { setState(() {}); }
+    await _controller!.prepareForVideoRecording();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -57,7 +76,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   Future<void> _startRecording() async {
     if (_controller == null ||
         !_controller!.value.isInitialized ||
-        _isRecording) { return; }
+        _isRecording) {
+      return;
+    }
 
     await _controller!.startVideoRecording();
     setState(() {
@@ -80,7 +101,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   }
 
   Future<void> _stopRecording() async {
-    if (!_isRecording) { return; }
+    if (!_isRecording) {
+      return;
+    }
 
     _recordingTimer?.cancel();
     _recordingTimer = null;
@@ -141,7 +164,10 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
             onPressed: () async {
               await File(path).delete();
               // ignore: use_build_context_synchronously
-              if (context.mounted) { Navigator.pop(context); }
+              if (context.mounted) {
+                // ignore: use_build_context_synchronously
+                Navigator.pop(context);
+              }
             },
             child: const Text('Discard', style: TextStyle(color: Colors.red)),
           ),
@@ -176,7 +202,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       if (user == null) {
         // ✅ Fix: setState first (safe, no context), THEN guard + use context
         setState(() => _isUploading = false);
-        if (!mounted) { return; }
+        if (!mounted) {
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('You must be logged in to save videos.'),
@@ -199,7 +227,15 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
 
       final uploadTask = storageRef.putFile(
         File(path),
-        SettableMetadata(contentType: 'video/mp4'),
+        SettableMetadata(
+          contentType: 'video/mp4',
+          customMetadata: {
+            'resolutionPreset': _recordingResolution.name,
+            'fps': '$_recordingFps',
+            'videoBitrate': '$_recordingVideoBitrate',
+            'audioBitrate': '$_recordingAudioBitrate',
+          },
+        ),
       );
 
       uploadTask.snapshotEvents.listen((TaskSnapshot snapshot) {
@@ -216,7 +252,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
 
       await File(path).delete();
 
-      if (!mounted) { return; }
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _isUploading = false;
         _uploadProgress = 1.0;
@@ -230,7 +268,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       );
     } on FirebaseException catch (e) {
       debugPrint('Firebase upload error: ${e.message}');
-      if (!mounted) { return; }
+      if (!mounted) {
+        return;
+      }
       setState(() => _isUploading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -240,7 +280,9 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       );
     } catch (e) {
       debugPrint('Upload exception: $e');
-      if (!mounted) { return; }
+      if (!mounted) {
+        return;
+      }
       setState(() => _isUploading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -252,25 +294,26 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   }
 
   Future<void> _switchCamera() async {
-    if (_cameras!.length < 2) { return; }
+    if (_cameras!.length < 2) {
+      return;
+    }
 
     final newLens =
         _controller!.description.lensDirection == CameraLensDirection.front
-            ? CameraLensDirection.back
-            : CameraLensDirection.front;
+        ? CameraLensDirection.back
+        : CameraLensDirection.front;
 
     final newCam = _cameras!.firstWhere((c) => c.lensDirection == newLens);
 
     await _controller!.dispose();
 
-    _controller = CameraController(
-      newCam,
-      ResolutionPreset.max,
-      enableAudio: true,
-    );
+    _controller = _buildCameraController(newCam);
 
     await _controller!.initialize();
-    if (mounted) { setState(() {}); }
+    await _controller!.prepareForVideoRecording();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Widget _buildTimerBar(int secondsLeft, double timerProgress) {
@@ -367,14 +410,17 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                   Text(
                     'Uploading… ${(_uploadProgress * 100).toStringAsFixed(0)}%',
                     style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold),
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   LinearProgressIndicator(
                     value: _uploadProgress,
                     backgroundColor: Colors.white24,
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFF00782B)),
+                      Color(0xFF00782B),
+                    ),
                   ),
                 ],
               ),
@@ -388,8 +434,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           children: [
             IconButton(
               onPressed: _isRecording ? null : _switchCamera,
-              icon: const Icon(Icons.flip_camera_ios,
-                  color: Colors.white, size: 38),
+              icon: const Icon(
+                Icons.flip_camera_ios,
+                color: Colors.white,
+                size: 38,
+              ),
             ),
             GestureDetector(
               onTap: _isRecording ? _stopRecording : _startRecording,
