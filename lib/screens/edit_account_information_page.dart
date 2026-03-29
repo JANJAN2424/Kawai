@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:kamai/services/firebase_service.dart';
 
 class EditAccountInformationPage extends StatefulWidget {
@@ -14,18 +13,17 @@ class EditAccountInformationPage extends StatefulWidget {
       _EditAccountInformationPageState();
 }
 
-class _EditAccountInformationPageState extends State<EditAccountInformationPage> {
+class _EditAccountInformationPageState
+    extends State<EditAccountInformationPage> {
   static const Color _brandGreen = Color(0xFF00782B);
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _usernameController = TextEditingController();
-  final ImagePicker _imagePicker = ImagePicker();
 
   bool _isLoading = true;
   bool _isSaving = false;
   String _currentUsername = '';
   String? _currentProfileImageUrl;
-  String? _selectedImagePath;
 
   @override
   void initState() {
@@ -145,27 +143,6 @@ class _EditAccountInformationPageState extends State<EditAccountInformationPage>
     }
   }
 
-  Future<void> _pickProfileImage() async {
-    try {
-      final pickedImage = await _imagePicker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
-        maxWidth: 1400,
-      );
-
-      if (pickedImage == null || !mounted) {
-        return;
-      }
-
-      setState(() => _selectedImagePath = pickedImage.path);
-    } catch (e) {
-      _showSnackBar(
-        'Unable to open your gallery right now.',
-        backgroundColor: Colors.red,
-      );
-    }
-  }
-
   Future<void> _saveChanges() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -213,26 +190,7 @@ class _EditAccountInformationPageState extends State<EditAccountInformationPage>
         }
       }
 
-      String? nextProfileImageUrl = _currentProfileImageUrl;
-      if (_selectedImagePath != null) {
-        final uploadedUrl = await FirebaseService().uploadProfileImage(
-          _selectedImagePath!,
-          'profile_${user.uid}_${DateTime.now().millisecondsSinceEpoch}.jpg',
-        );
-        if (uploadedUrl == null || uploadedUrl.isEmpty) {
-          _showSnackBar(
-            'Unable to upload your new profile image.',
-            backgroundColor: Colors.red,
-          );
-          return;
-        }
-        nextProfileImageUrl = uploadedUrl;
-      }
-
       await user.updateDisplayName(trimmedName);
-      if (nextProfileImageUrl != null && nextProfileImageUrl.isNotEmpty) {
-        await user.updatePhotoURL(nextProfileImageUrl);
-      }
 
       final updateData = <String, dynamic>{
         'name': trimmedName,
@@ -240,10 +198,6 @@ class _EditAccountInformationPageState extends State<EditAccountInformationPage>
         'username': normalizedUsername,
         'lastUpdated': FieldValue.serverTimestamp(),
       };
-      if (nextProfileImageUrl != null && nextProfileImageUrl.isNotEmpty) {
-        updateData['profileImageUrl'] = nextProfileImageUrl;
-        updateData['photoURL'] = nextProfileImageUrl;
-      }
 
       await FirebaseFirestore.instance
           .collection('users')
@@ -287,18 +241,6 @@ class _EditAccountInformationPageState extends State<EditAccountInformationPage>
   }
 
   Widget _buildProfilePreview() {
-    final selectedImagePath = _selectedImagePath;
-    if (selectedImagePath != null && selectedImagePath.isNotEmpty) {
-      return ClipOval(
-        child: Image.file(
-          File(selectedImagePath),
-          width: 104,
-          height: 104,
-          fit: BoxFit.cover,
-        ),
-      );
-    }
-
     final imageUrl = _currentProfileImageUrl;
     if (imageUrl != null && imageUrl.isNotEmpty) {
       return ClipOval(
@@ -508,47 +450,8 @@ class _EditAccountInformationPageState extends State<EditAccountInformationPage>
                                 ),
                                 child: Column(
                                   children: [
-                                    Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        _buildProfilePreview(),
-                                        Positioned(
-                                          right: -2,
-                                          bottom: -2,
-                                          child: GestureDetector(
-                                            onTap: _pickProfileImage,
-                                            child: Container(
-                                              width: 34,
-                                              height: 34,
-                                              decoration: const BoxDecoration(
-                                                color: _brandGreen,
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Icon(
-                                                Icons.camera_alt_rounded,
-                                                color: Colors.white,
-                                                size: 18,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 14),
-                                    OutlinedButton.icon(
-                                      onPressed: _pickProfileImage,
-                                      icon: const Icon(Icons.photo_library_outlined),
-                                      label: const Text('Change Profile Photo'),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: _brandGreen,
-                                        side: BorderSide(
-                                          color: _brandGreen.withOpacity(0.40),
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(18),
-                                        ),
-                                      ),
-                                    ),
+                                    // Profile avatar — display only, no tap/edit
+                                    _buildProfilePreview(),
                                     const SizedBox(height: 18),
                                     _buildField(
                                       label: 'Name',
@@ -561,7 +464,8 @@ class _EditAccountInformationPageState extends State<EditAccountInformationPage>
                                       label: 'Username',
                                       controller: _usernameController,
                                       prefix: const Padding(
-                                        padding: EdgeInsets.only(left: 14, right: 4),
+                                        padding: EdgeInsets.only(
+                                            left: 14, right: 4),
                                         child: Icon(
                                           Icons.alternate_email_rounded,
                                           color: _brandGreen,
