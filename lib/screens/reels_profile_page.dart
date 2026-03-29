@@ -181,8 +181,8 @@ class ReelsComment {
           : normalizedUsername,
       username: normalizedUsername,
       text: (data['text'] as String?)?.trim() ?? '',
-      profileImageUrl: (data['profileImageUrl'] as String?)?.trim().isNotEmpty ==
-              true
+      profileImageUrl:
+          (data['profileImageUrl'] as String?)?.trim().isNotEmpty == true
           ? (data['profileImageUrl'] as String).trim()
           : null,
       createdAt: createdAt,
@@ -469,19 +469,23 @@ class ReelsSocialService {
     }
 
     try {
-      await _notificationsRef(ownerUid).doc(notificationId).set(
-        _notificationPayload(
-          type: type,
-          actorProfile: actorProfile,
-          ownerUid: ownerUid,
-          fileName: fileName,
-          videoName: videoName,
-          commentText: commentText,
-        ),
-        SetOptions(merge: true),
-      );
+      await _notificationsRef(ownerUid)
+          .doc(notificationId)
+          .set(
+            _notificationPayload(
+              type: type,
+              actorProfile: actorProfile,
+              ownerUid: ownerUid,
+              fileName: fileName,
+              videoName: videoName,
+              commentText: commentText,
+            ),
+            SetOptions(merge: true),
+          );
     } catch (e) {
-      debugPrint('Upserting notification failed for $ownerUid/$notificationId: $e');
+      debugPrint(
+        'Upserting notification failed for $ownerUid/$notificationId: $e',
+      );
     }
   }
 
@@ -520,7 +524,9 @@ class ReelsSocialService {
     try {
       await _notificationsRef(ownerUid).doc(notificationId).delete();
     } catch (e) {
-      debugPrint('Deleting notification failed for $ownerUid/$notificationId: $e');
+      debugPrint(
+        'Deleting notification failed for $ownerUid/$notificationId: $e',
+      );
     }
   }
 
@@ -536,22 +542,18 @@ class ReelsSocialService {
         );
   }
 
-  static Stream<int> unreadNotificationCountStream({
-    required String userId,
-  }) {
+  static Stream<int> unreadNotificationCountStream({required String userId}) {
     return _notificationsRef(userId)
         .where('isRead', isEqualTo: false)
         .snapshots()
         .map((snapshot) => snapshot.docs.length);
   }
 
-  static Future<void> markAllNotificationsRead({
-    required String userId,
-  }) async {
+  static Future<void> markAllNotificationsRead({required String userId}) async {
     try {
-      final unreadSnapshot = await _notificationsRef(userId)
-          .where('isRead', isEqualTo: false)
-          .get();
+      final unreadSnapshot = await _notificationsRef(
+        userId,
+      ).where('isRead', isEqualTo: false).get();
       if (unreadSnapshot.docs.isEmpty) {
         return;
       }
@@ -594,7 +596,8 @@ class ReelsSocialService {
           fallbackDisplayName: fallbackDisplayName,
           fallbackUsername: fallbackUsername,
         ),
-        roleLabel: resolvedRole == 'KamAI User' &&
+        roleLabel:
+            resolvedRole == 'KamAI User' &&
                 fallbackRoleLabel?.trim().isNotEmpty == true
             ? fallbackRoleLabel!.trim()
             : resolvedRole,
@@ -605,12 +608,11 @@ class ReelsSocialService {
       );
     } catch (e) {
       debugPrint('Reels profile load failed for $uid: $e');
-      final fallbackName =
-          fallbackDisplayName?.trim().isNotEmpty == true
-              ? fallbackDisplayName!.trim()
-              : fallbackUsername?.trim().isNotEmpty == true
-              ? _sanitizeUsername(fallbackUsername!)
-              : _fallbackLabel(uid);
+      final fallbackName = fallbackDisplayName?.trim().isNotEmpty == true
+          ? fallbackDisplayName!.trim()
+          : fallbackUsername?.trim().isNotEmpty == true
+          ? _sanitizeUsername(fallbackUsername!)
+          : _fallbackLabel(uid);
       return ReelsUserProfileData(
         uid: uid,
         displayName: fallbackName,
@@ -636,14 +638,16 @@ class ReelsSocialService {
     try {
       final reelRef = _reelRef(ownerUid, fileName);
       final reelSnap = await reelRef.get();
-      final likeCount =
-          (reelSnap.data()?['likeCount'] as num?)?.toInt() ?? 0;
+      final likeCount = (reelSnap.data()?['likeCount'] as num?)?.toInt() ?? 0;
       final commentCount =
           (reelSnap.data()?['commentCount'] as num?)?.toInt() ?? 0;
 
       bool isLiked = false;
       if (currentUserId != null && currentUserId.isNotEmpty) {
-        final likeSnap = await reelRef.collection('likes').doc(currentUserId).get();
+        final likeSnap = await reelRef
+            .collection('likes')
+            .doc(currentUserId)
+            .get();
         isLiked = likeSnap.exists;
       }
 
@@ -769,12 +773,8 @@ class ReelsSocialService {
       }
 
       return ReelsFollowState(
-        followersCount: (results[0])
-            .docs
-            .length,
-        followingCount: (results[1])
-            .docs
-            .length,
+        followersCount: (results[0]).docs.length,
+        followingCount: (results[1]).docs.length,
         isFollowing: isFollowing,
       );
     } catch (e) {
@@ -784,6 +784,26 @@ class ReelsSocialService {
         followingCount: 0,
         isFollowing: false,
       );
+    }
+  }
+
+  static Future<Set<String>> loadFollowingUserIds({
+    required String currentUserId,
+  }) async {
+    try {
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(currentUserId)
+          .collection('following')
+          .get();
+
+      return snapshot.docs
+          .map((doc) => doc.id.trim())
+          .where((userId) => userId.isNotEmpty)
+          .toSet();
+    } catch (e) {
+      debugPrint('Following user IDs load failed for $currentUserId: $e');
+      return <String>{};
     }
   }
 
@@ -855,7 +875,11 @@ class ReelsSocialService {
     String? currentUserId,
   }) async {
     try {
-      final result = await _storage.ref().child('Recorded').child(profile.uid).listAll();
+      final result = await _storage
+          .ref()
+          .child('Recorded')
+          .child(profile.uid)
+          .listAll();
       final loaded = await Future.wait(
         result.items.map((video) async {
           try {
@@ -895,8 +919,9 @@ class ReelsSocialService {
 
       final videos = loaded.whereType<ReelsProfileVideo>().toList()
         ..sort(
-          (a, b) =>
-              (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)),
+          (a, b) => (b.updatedAt ?? DateTime(0)).compareTo(
+            a.updatedAt ?? DateTime(0),
+          ),
         );
       return videos;
     } catch (e) {
@@ -910,10 +935,10 @@ class ReelsSocialService {
     required String fileName,
   }) async {
     try {
-      final snapshot = await _reelRef(ownerUid, fileName)
-          .collection('comments')
-          .orderBy('createdAt', descending: true)
-          .get();
+      final snapshot = await _reelRef(
+        ownerUid,
+        fileName,
+      ).collection('comments').orderBy('createdAt', descending: true).get();
       return snapshot.docs.map(ReelsComment.fromDoc).toList();
     } catch (e) {
       debugPrint('Comments load failed for $ownerUid/$fileName: $e');
@@ -1105,12 +1130,9 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
   }
 
   void _showSnackBar(String message, {Color color = const Color(0xFF00782B)}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: color,
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
   }
 
   Future<void> _submitComment() async {
@@ -1156,7 +1178,10 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
         return;
       }
       setState(() => _isSubmitting = false);
-      _showSnackBar('Unable to post your comment right now.', color: Colors.red);
+      _showSnackBar(
+        'Unable to post your comment right now.',
+        color: Colors.red,
+      );
     }
   }
 
@@ -1332,7 +1357,8 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                                     ],
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
@@ -1439,9 +1465,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                               )
                             : const Text(
                                 'Post',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style: TextStyle(fontWeight: FontWeight.w700),
                               ),
                       ),
                     ),
@@ -1495,14 +1519,12 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
       return profile;
     }
 
-    final fallbackUsername =
-        widget.initialUsername?.trim().isNotEmpty == true
-            ? widget.initialUsername!.trim()
-            : widget.userId.substring(0, widget.userId.length.clamp(0, 8));
-    final fallbackName =
-        widget.initialDisplayName?.trim().isNotEmpty == true
-            ? widget.initialDisplayName!.trim()
-            : fallbackUsername;
+    final fallbackUsername = widget.initialUsername?.trim().isNotEmpty == true
+        ? widget.initialUsername!.trim()
+        : widget.userId.substring(0, widget.userId.length.clamp(0, 8));
+    final fallbackName = widget.initialDisplayName?.trim().isNotEmpty == true
+        ? widget.initialDisplayName!.trim()
+        : fallbackUsername;
 
     return ReelsUserProfileData(
       uid: widget.userId,
@@ -1918,7 +1940,9 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                 width: 190,
                                 height: 46,
                                 child: ElevatedButton(
-                                  onPressed: _isFollowBusy ? null : _toggleFollow,
+                                  onPressed: _isFollowBusy
+                                      ? null
+                                      : _toggleFollow,
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: _isFollowing
                                         ? Colors.white
@@ -1928,9 +1952,9 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                         : Colors.white,
                                     elevation: 0,
                                     side: BorderSide(
-                                      color: const Color(0xFF00782B).withOpacity(
-                                        _isFollowing ? 0.55 : 0,
-                                      ),
+                                      color: const Color(
+                                        0xFF00782B,
+                                      ).withOpacity(_isFollowing ? 0.55 : 0),
                                     ),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(18),
@@ -2178,8 +2202,10 @@ class _ReelsThumbnailCache {
   final Map<String, Future<Uint8List?>> _pendingLoads = {};
 
   Future<Uint8List?> loadThumbnail(ReelsProfileVideo video) {
-    final key = '${video.uid}_${video.fileName}'
-        .replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+    final key = '${video.uid}_${video.fileName}'.replaceAll(
+      RegExp(r'[^A-Za-z0-9_.-]'),
+      '_',
+    );
 
     if (_memoryCache.containsKey(key)) {
       return Future.value(_memoryCache[key]);
@@ -2374,7 +2400,9 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
     try {
       await widget.videos[index].player.play();
     } catch (e) {
-      debugPrint('Viewer activate failed for ${widget.videos[index].fileName}: $e');
+      debugPrint(
+        'Viewer activate failed for ${widget.videos[index].fileName}: $e',
+      );
     }
   }
 
@@ -2737,10 +2765,7 @@ class _DecorativeCircle extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }

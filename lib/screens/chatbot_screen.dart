@@ -5,6 +5,15 @@ import 'package:kamai/models/chat_session_summary.dart';
 import 'package:kamai/services/firebase_service.dart';
 import 'package:kamai/services/gemini_chat_service.dart';
 
+enum _ChatHistoryActionType { newChat, select, delete }
+
+class _ChatHistoryAction {
+  const _ChatHistoryAction({required this.type, this.session});
+
+  final _ChatHistoryActionType type;
+  final ChatSessionSummary? session;
+}
+
 class ChatbotScreen extends StatefulWidget {
   const ChatbotScreen({super.key});
 
@@ -302,7 +311,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       return;
     }
 
-    await showModalBottomSheet<void>(
+    final action = await showModalBottomSheet<_ChatHistoryAction>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -313,79 +322,55 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             sessions: _chatSessions,
             activeSessionId: _activeSessionId,
             onNewChat: () {
-              Navigator.pop(sheetContext);
-              _startNewChat();
+              Navigator.pop(
+                sheetContext,
+                const _ChatHistoryAction(type: _ChatHistoryActionType.newChat),
+              );
             },
             onSelectSession: (session) {
-              Navigator.pop(sheetContext);
-              _loadSession(session);
-            },
-            onRenameSession: (session) {
-              Navigator.pop(sheetContext);
-              _promptRenameSession(session);
+              Navigator.pop(
+                sheetContext,
+                _ChatHistoryAction(
+                  type: _ChatHistoryActionType.select,
+                  session: session,
+                ),
+              );
             },
             onDeleteSession: (session) {
-              Navigator.pop(sheetContext);
-              _confirmDeleteSession(session);
+              Navigator.pop(
+                sheetContext,
+                _ChatHistoryAction(
+                  type: _ChatHistoryActionType.delete,
+                  session: session,
+                ),
+              );
             },
           ),
         );
       },
     );
-  }
 
-  Future<void> _promptRenameSession(ChatSessionSummary session) async {
-    final controller = TextEditingController(text: session.displayTitle);
-    final renamedTitle = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: const Text('Rename Chat'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(hintText: 'Enter a chat title'),
-            onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, controller.text.trim()),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _brandGreen,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-    controller.dispose();
-
-    final normalizedTitle = renamedTitle?.trim() ?? '';
-    if (normalizedTitle.isEmpty) {
+    if (!mounted || action == null) {
       return;
     }
 
-    await _firebaseService.renameChatSession(session.id, normalizedTitle);
-    if (!mounted) {
-      return;
+    switch (action.type) {
+      case _ChatHistoryActionType.newChat:
+        await _startNewChat();
+        return;
+      case _ChatHistoryActionType.select:
+        final session = action.session;
+        if (session != null) {
+          await _loadSession(session);
+        }
+        return;
+      case _ChatHistoryActionType.delete:
+        final session = action.session;
+        if (session != null) {
+          await _confirmDeleteSession(session);
+        }
+        return;
     }
-
-    if (_activeSessionId == session.id) {
-      setState(() => _activeSessionTitle = normalizedTitle);
-    }
-
-    await _refreshChatSessions(selectedChatId: session.id);
   }
 
   Future<void> _confirmDeleteSession(ChatSessionSummary session) async {
@@ -1080,8 +1065,7 @@ class _ChatComposer extends StatelessWidget {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
                 decoration: const InputDecoration(
-                  hintText:
-                      'Ask about features, workflows, the Deaf community, or the team...',
+                  hintText: 'Type your message here.',
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 16,
@@ -1130,7 +1114,6 @@ class _ChatHistorySheet extends StatelessWidget {
     required this.activeSessionId,
     required this.onNewChat,
     required this.onSelectSession,
-    required this.onRenameSession,
     required this.onDeleteSession,
   });
 
@@ -1138,7 +1121,6 @@ class _ChatHistorySheet extends StatelessWidget {
   final String? activeSessionId;
   final VoidCallback onNewChat;
   final ValueChanged<ChatSessionSummary> onSelectSession;
-  final ValueChanged<ChatSessionSummary> onRenameSession;
   final ValueChanged<ChatSessionSummary> onDeleteSession;
 
   @override
@@ -1259,19 +1241,11 @@ class _ChatHistorySheet extends StatelessWidget {
                                 ),
                                 PopupMenuButton<String>(
                                   onSelected: (value) {
-                                    if (value == 'rename') {
-                                      onRenameSession(session);
-                                      return;
-                                    }
                                     if (value == 'delete') {
                                       onDeleteSession(session);
                                     }
                                   },
                                   itemBuilder: (context) => const [
-                                    PopupMenuItem<String>(
-                                      value: 'rename',
-                                      child: Text('Rename'),
-                                    ),
                                     PopupMenuItem<String>(
                                       value: 'delete',
                                       child: Text('Delete'),

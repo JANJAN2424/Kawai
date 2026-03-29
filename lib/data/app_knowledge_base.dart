@@ -74,7 +74,7 @@ class AppKnowledgeBase {
     DeveloperProfile(
       name: 'Jason E. Diaz',
       email: 'jediaz@nemsu.edu.ph',
-      roles: ['Mobile Application Developer', 'Documentation Assistant'],
+      roles: ['Mobile Application Developer', 'Documentation Assistant', 'Assistant UI/UX Designer'],
       imagePath: 'assets/profiles/Jason E. Diaz.jpg',
     ),
     DeveloperProfile(
@@ -86,7 +86,7 @@ class AppKnowledgeBase {
     DeveloperProfile(
       name: 'Edgardo S. Patrimonio Jr',
       email: 'espatrimoniojr@nemsu.edu.ph',
-      roles: ['Mobile Application Developer', 'Model Training Specialist'],
+      roles: ['Mobile Application Developer', 'Model Training Specialist', 'Assistant UI/UX Designer'],
       imagePath: 'assets/profiles/Edgardo S. Patrimonio Jr.jpg',
     ),
   ];

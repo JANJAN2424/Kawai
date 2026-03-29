@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -175,6 +176,8 @@ class _ReelsCacheManager {
 
 final _reelsCacheManager = _ReelsCacheManager();
 
+enum _ReelsFeedTab { forYou, following }
+
 // ─── ReelsPage ────────────────────────────────────────────────────────────────
 
 class ReelsPage extends StatefulWidget {
@@ -186,14 +189,18 @@ class ReelsPage extends StatefulWidget {
 
 class _ReelsPageState extends State<ReelsPage> {
   final PageController _pageController = PageController();
+  List<_ReelItem> _allReels = [];
   List<_ReelItem> _reels = [];
+  Set<String> _followingUserIds = <String>{};
   bool _isLoading = true;
+  bool _isSwitchingFeed = false;
   int _currentIndex = 0;
   int _playRequestToken = 0;
   final Map<String, ReelsUserProfileData> _userProfileCache = {};
   ReelsUserProfileData? _currentUserProfile;
   Stream<int>? _unreadNotificationCountStream;
   String _loadError = '';
+  _ReelsFeedTab _activeFeedTab = _ReelsFeedTab.forYou;
 
   // ── BLASTBufferQueue fix ───────────────────────────────────────────────────
   // Keep at most (_keepAliveRadius * 2 + 1) = 3 players alive simultaneously.
@@ -201,13 +208,17 @@ class _ReelsPageState extends State<ReelsPage> {
   // SurfaceView buffer slots. This prevents "Already acquired max frames 6".
   static const int _keepAliveRadius = 1;
 
+  bool get _isFollowingFeed => _activeFeedTab == _ReelsFeedTab.following;
+
   @override
   void initState() {
     super.initState();
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
     if (currentUserId != null) {
       _unreadNotificationCountStream =
-          ReelsSocialService.unreadNotificationCountStream(userId: currentUserId);
+          ReelsSocialService.unreadNotificationCountStream(
+            userId: currentUserId,
+          );
       unawaited(_loadCurrentUserProfile());
     }
     _reelsCacheManager.init().then((_) => _loadReels());
@@ -252,7 +263,8 @@ class _ReelsPageState extends State<ReelsPage> {
       }
     }
 
-    final emailPrefix = currentUser.email != null && currentUser.email!.isNotEmpty
+    final emailPrefix =
+        currentUser.email != null && currentUser.email!.isNotEmpty
         ? currentUser.email!.split('@').first.trim()
         : null;
     final profile = await ReelsSocialService.loadUserProfile(
@@ -270,15 +282,133 @@ class _ReelsPageState extends State<ReelsPage> {
     setState(() => _currentUserProfile = profile);
   }
 
-  void _showSnackBar(String message, {Color backgroundColor = const Color(0xFF00782B)}) {
+  Future<Set<String>> _loadFollowingUserIds() async {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId == null) {
+      return <String>{};
+    }
+
+    return ReelsSocialService.loadFollowingUserIds(
+      currentUserId: currentUserId,
+    );
+  }
+
+  List<_ReelItem> _filteredReelsForTab(
+    _ReelsFeedTab tab, {
+    Set<String>? followingUserIds,
+  }) {
+    if (tab == _ReelsFeedTab.forYou) {
+      return List<_ReelItem>.from(_allReels);
+    }
+
+    final allowedIds = followingUserIds ?? _followingUserIds;
+    return _allReels
+        .where((reel) => allowedIds.contains(reel.uid))
+        .toList(growable: false);
+  }
+
+  void _disposeReelPlayers(Iterable<_ReelItem> reels) {
+    final seen = <_ReelItem>{};
+    for (final reel in reels) {
+      if (seen.add(reel)) {
+        reel.disposePlayer();
+      }
+    }
+  }
+
+  void _resetFeedViewport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_pageController.hasClients) {
+        return;
+      }
+
+      _pageController.jumpToPage(0);
+    });
+  }
+
+  Future<void> _applyFeedSelection({
+    required _ReelsFeedTab tab,
+    Set<String>? followingUserIds,
+  }) async {
+    _playRequestToken++;
+    _disposeReelPlayers(_allReels);
+
+    final resolvedFollowingIds = followingUserIds ?? _followingUserIds;
+    final filtered = _filteredReelsForTab(
+      tab,
+      followingUserIds: resolvedFollowingIds,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _activeFeedTab = tab;
+      _followingUserIds = resolvedFollowingIds;
+      _reels = filtered;
+      _currentIndex = 0;
+    });
+
+    _resetFeedViewport();
+
+    if (filtered.isNotEmpty) {
+      _syncPlayersAround(0);
+      unawaited(_activateReel(0));
+      _primeAround(0);
+    }
+  }
+
+  Future<void> _switchFeedTab(_ReelsFeedTab tab) async {
+    if (_isSwitchingFeed || (_activeFeedTab == tab && !_isLoading)) {
+      return;
+    }
+
+    setState(() => _isSwitchingFeed = true);
+
+    try {
+      Set<String>? followingUserIds;
+      if (tab == _ReelsFeedTab.following) {
+        followingUserIds = await _loadFollowingUserIds();
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      await _applyFeedSelection(tab: tab, followingUserIds: followingUserIds);
+    } finally {
+      if (mounted) {
+        setState(() => _isSwitchingFeed = false);
+      }
+    }
+  }
+
+  Future<void> _refreshFollowingFeedIfNeeded() async {
+    if (!_isFollowingFeed) {
+      return;
+    }
+
+    final followingUserIds = await _loadFollowingUserIds();
+    if (!mounted) {
+      return;
+    }
+
+    await _applyFeedSelection(
+      tab: _ReelsFeedTab.following,
+      followingUserIds: followingUserIds,
+    );
+  }
+
+  void _showSnackBar(
+    String message, {
+    Color backgroundColor = const Color(0xFF00782B),
+  }) {
     if (!mounted) {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: backgroundColor,
-      ),
+      SnackBar(content: Text(message), backgroundColor: backgroundColor),
     );
   }
 
@@ -341,6 +471,8 @@ class _ReelsPageState extends State<ReelsPage> {
         ),
       ),
     );
+
+    await _refreshFollowingFeedIfNeeded();
   }
 
   Future<void> _openNotifications() async {
@@ -372,7 +504,8 @@ class _ReelsPageState extends State<ReelsPage> {
     }
 
     final profile = _currentUserProfile;
-    final emailPrefix = currentUser.email != null && currentUser.email!.isNotEmpty
+    final emailPrefix =
+        currentUser.email != null && currentUser.email!.isNotEmpty
         ? currentUser.email!.split('@').first.trim()
         : null;
     await Navigator.push(
@@ -390,14 +523,13 @@ class _ReelsPageState extends State<ReelsPage> {
     );
 
     unawaited(_loadCurrentUserProfile(forceRefresh: true));
+    unawaited(_refreshFollowingFeedIfNeeded());
   }
 
   Future<void> _openRecorder() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const CustomLibraryScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const CustomLibraryScreen()),
     );
 
     if (!mounted) {
@@ -434,6 +566,7 @@ class _ReelsPageState extends State<ReelsPage> {
     });
     try {
       final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      final followingUserIdsFuture = _loadFollowingUserIds();
       final ref = FirebaseStorage.instance.ref().child('Recorded');
       final result = await ref.listAll();
       final List<_ReelItem> items = [];
@@ -488,21 +621,21 @@ class _ReelsPageState extends State<ReelsPage> {
         (a, b) =>
             (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)),
       );
+      final followingUserIds = await followingUserIdsFuture;
 
       if (mounted) {
         setState(() {
-          _reels = items;
+          _allReels = items;
+          _followingUserIds = followingUserIds;
           _isLoading = false;
           _loadError = items.isEmpty
               ? 'Found ${result.prefixes.length} folders but 0 videos loaded'
               : '';
         });
-        if (items.isNotEmpty) {
-          _syncPlayersAround(0);
-          unawaited(_activateReel(0));
-          // Pre-warm cache only for index 1 — do NOT open a player for it
-          _primeAround(0);
-        }
+        await _applyFeedSelection(
+          tab: _activeFeedTab,
+          followingUserIds: followingUserIds,
+        );
       }
     } catch (e) {
       debugPrint('Load reels FATAL: $e');
@@ -517,19 +650,19 @@ class _ReelsPageState extends State<ReelsPage> {
 
   Future<void> _refreshReels() async {
     _playRequestToken++;
-    for (final reel in _reels) {
-      reel.disposePlayer();
-    }
+    _disposeReelPlayers(_allReels);
     _userProfileCache.clear();
 
     if (mounted) {
       setState(() {
+        _allReels = [];
         _reels = [];
         _isLoading = true;
         _currentIndex = 0;
       });
     }
 
+    _resetFeedViewport();
     await _loadCurrentUserProfile(forceRefresh: true);
     await _loadReels();
   }
@@ -785,10 +918,7 @@ class _ReelsPageState extends State<ReelsPage> {
             ),
           ],
         ),
-        child: Padding(
-          padding: padding,
-          child: child,
-        ),
+        child: Padding(padding: padding, child: child),
       ),
     );
   }
@@ -858,11 +988,7 @@ class _ReelsPageState extends State<ReelsPage> {
       backgroundColor: Colors.white,
       borderColor: Colors.white,
       child: const Center(
-        child: Icon(
-          Icons.add,
-          color: Color(0xFF00782B),
-          size: 30,
-        ),
+        child: Icon(Icons.add, color: Color(0xFF00782B), size: 30),
       ),
     );
   }
@@ -946,87 +1072,148 @@ class _ReelsPageState extends State<ReelsPage> {
     );
   }
 
+  Widget _buildTopOverlayButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Material(
+            color: const Color(0x26000000),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0x33FFFFFF)),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Icon(icon, color: Colors.white, size: 22),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopFeedBar() {
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 8,
+      left: 12,
+      right: 12,
+      child: Row(
+        children: [
+          _buildTopOverlayButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Back',
+            onTap: () => Navigator.pop(context),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _ReelsFeedTabBar(
+              activeTab: _activeFeedTab,
+              isBusy: _isSwitchingFeed,
+              onSelectTab: (tab) => unawaited(_switchFeedTab(tab)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          _buildTopOverlayButton(
+            icon: Icons.refresh_rounded,
+            tooltip: 'Refresh',
+            onTap: () => unawaited(_refreshReels()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeedBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF00782B)),
+      );
+    }
+
+    if (_reels.isEmpty) {
+      return _emptyState();
+    }
+
+    return IgnorePointer(
+      ignoring: _isSwitchingFeed,
+      child: PageView.builder(
+        controller: _pageController,
+        scrollDirection: Axis.vertical,
+        itemCount: _reels.length,
+        onPageChanged: _onPageChanged,
+        itemBuilder: (context, index) {
+          return _ReelCard(
+            reel: _reels[index],
+            isActive: index == _currentIndex,
+            getInitials: _getInitials,
+            onLike: () => _toggleLike(index),
+            onOpenComments: () => _openComments(index),
+            onOpenProfile: () => _openProfile(_reels[index]),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF00782B),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-        ),
-        title: const Text(
-          'KawAI Reels',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          // IconButton(
-          //   onPressed: _showCacheOptions,
-          //   icon: const Icon(Icons.storage_rounded, color: Colors.white),
-          //   tooltip: 'Cache',
-          // ),
-          IconButton(
-            onPressed: () => unawaited(_refreshReels()),
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            tooltip: 'Refresh',
-          ),
+      body: Stack(
+        children: [
+          Positioned.fill(child: _buildFeedBody()),
+          _buildTopFeedBar(),
+          if (!_isLoading) _buildBottomActionBar(),
         ],
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF00782B)),
-            )
-          : Stack(
-              children: [
-                Positioned.fill(
-                  child: _reels.isEmpty
-                      ? _emptyState()
-                      : PageView.builder(
-                          controller: _pageController,
-                          scrollDirection: Axis.vertical,
-                          itemCount: _reels.length,
-                          onPageChanged: _onPageChanged,
-                          itemBuilder: (context, index) {
-                            return _ReelCard(
-                              reel: _reels[index],
-                              isActive: index == _currentIndex,
-                              getInitials: _getInitials,
-                              onLike: () => _toggleLike(index),
-                              onOpenComments: () => _openComments(index),
-                              onOpenProfile: () => _openProfile(_reels[index]),
-                            );
-                          },
-                        ),
-                ),
-                _buildBottomActionBar(),
-              ],
-            ),
     );
   }
 
   Widget _emptyState() {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final title = _isFollowingFeed
+        ? currentUser == null
+              ? 'Sign in to use Following.'
+              : _followingUserIds.isEmpty
+              ? 'Your Following feed is empty.'
+              : 'No reels from followed users yet.'
+        : 'No reels yet.';
+    final subtitle = _isFollowingFeed
+        ? currentUser == null
+              ? 'Sign in and follow creators to see their reels here.'
+              : _followingUserIds.isEmpty
+              ? 'Follow creators to build a reels feed from people you care about.'
+              : 'When followed creators upload reels, they will appear here.'
+        : 'Record your first sign to see it here.';
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.fromLTRB(32, 140, 32, 140),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.video_library_outlined,
+            Icon(
+              _isFollowingFeed
+                  ? Icons.people_alt_outlined
+                  : Icons.video_library_outlined,
               color: Colors.white24,
               size: 80,
             ),
             const SizedBox(height: 16),
-            const Text(
-              'No reels yet.',
+            Text(
+              title,
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,
@@ -1034,9 +1221,10 @@ class _ReelsPageState extends State<ReelsPage> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Record your first sign to see it here.',
+            Text(
+              subtitle,
               style: TextStyle(color: Colors.white54, fontSize: 13),
+              textAlign: TextAlign.center,
             ),
             if (_loadError.isNotEmpty) ...[
               const SizedBox(height: 16),
@@ -1078,12 +1266,21 @@ class _ReelsPageState extends State<ReelsPage> {
             ],
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CustomLibraryScreen()),
+              onPressed: _isFollowingFeed
+                  ? (_isSwitchingFeed
+                        ? null
+                        : () => unawaited(_switchFeedTab(_ReelsFeedTab.forYou)))
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CustomLibraryScreen(),
+                      ),
+                    ),
+              icon: Icon(
+                _isFollowingFeed ? Icons.auto_awesome_rounded : Icons.videocam,
+                size: 18,
               ),
-              icon: const Icon(Icons.videocam, size: 18),
-              label: const Text('Record a Sign'),
+              label: Text(_isFollowingFeed ? 'Go to For You' : 'Record a Sign'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF00782B),
                 foregroundColor: Colors.white,
@@ -1118,6 +1315,118 @@ class _ReelsPageState extends State<ReelsPage> {
 //  By disposing players that are more than 1 position from the current reel,
 //  we guarantee at most 3 players (prev, current, next) are alive at any time.
 //
+class _ReelsFeedTabBar extends StatelessWidget {
+  const _ReelsFeedTabBar({
+    required this.activeTab,
+    required this.isBusy,
+    required this.onSelectTab,
+  });
+
+  final _ReelsFeedTab activeTab;
+  final bool isBusy;
+  final ValueChanged<_ReelsFeedTab> onSelectTab;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: const Color(0x26000000),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _FeedTabButton(
+                  label: 'For You',
+                  isActive: activeTab == _ReelsFeedTab.forYou,
+                  isBusy: isBusy && activeTab == _ReelsFeedTab.forYou,
+                  onTap: () => onSelectTab(_ReelsFeedTab.forYou),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: _FeedTabButton(
+                  label: 'Following',
+                  isActive: activeTab == _ReelsFeedTab.following,
+                  isBusy: isBusy && activeTab == _ReelsFeedTab.following,
+                  onTap: () => onSelectTab(_ReelsFeedTab.following),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedTabButton extends StatelessWidget {
+  const _FeedTabButton({
+    required this.label,
+    required this.isActive,
+    required this.isBusy,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isActive;
+  final bool isBusy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isActive ? Colors.white.withOpacity(0.18) : Colors.transparent,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: isActive
+                ? Border.all(color: Colors.white.withOpacity(0.18))
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isBusy) ...[
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: isActive ? Colors.white : Colors.white70,
+                  fontSize: 13,
+                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ReelItem {
   final String uid;
   final String displayName;
@@ -1275,6 +1584,10 @@ class _ReelCardState extends State<_ReelCard> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final captionBottomOffset = bottomInset + 118;
+    final actionColumnBottomOffset = bottomInset + 128;
+
     return GestureDetector(
       onDoubleTap: _onDoubleTap,
       onTap: () {
@@ -1339,7 +1652,7 @@ class _ReelCardState extends State<_ReelCard> {
 
           Positioned(
             left: 12,
-            bottom: 90,
+            bottom: captionBottomOffset,
             right: 72,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1402,7 +1715,7 @@ class _ReelCardState extends State<_ReelCard> {
 
           Positioned(
             right: 12,
-            bottom: 100,
+            bottom: actionColumnBottomOffset,
             child: Column(
               children: [
                 GestureDetector(

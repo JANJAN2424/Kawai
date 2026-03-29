@@ -6,6 +6,7 @@ import 'package:kamai/learnscreens/Letters/letter.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
 import 'package:kamai/screens/camera_flashcard_screen.dart';
 import 'package:kamai/screens/camera_recognition/ai_kam_screen.dart';
+import 'package:kamai/screens/app_information_page.dart';
 import 'package:kamai/screens/chatbot_screen.dart';
 import 'package:kamai/screens/settings_page.dart';
 
@@ -84,6 +85,13 @@ class _HomeScreenState extends State<HomeScreen> {
   String get _firstName {
     final parts = userName.trim().split(' ');
     return parts.isNotEmpty ? parts[0] : userName;
+  }
+
+  void _openAppInformation() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AppInformationPage()),
+    );
   }
 
   // ignore: unused_element
@@ -226,10 +234,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.info_outline_rounded,
-                          color: Colors.white,
-                          size: 24,
+                        IconButton(
+                          onPressed: _openAppInformation,
+                          tooltip: 'App information',
+                          icon: const Icon(
+                            Icons.info_outline_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
                         ),
                         const Expanded(
                           child: Column(
@@ -252,7 +264,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 30),
+                        const SizedBox(width: 48),
                       ],
                     ),
                   ),
