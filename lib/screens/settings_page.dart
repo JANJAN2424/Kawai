@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:kamai/screens/about_developers_page.dart';
+import 'package:kamai/screens/edit_account_information_page.dart';
+import 'package:kamai/screens/feedback_suggestions_page.dart';
 import 'package:kamai/services/auth_session_service.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -239,22 +241,34 @@ class SettingsPage extends StatelessWidget {
                                 },
                               ),
                               _SettingsDivider(),
-                              const _SettingsTile(
+                              _SettingsTile(
                                 icon: Icons.chat_bubble_outline_rounded,
                                 label: 'Feedback and Suggestions',
                                 color: _brandGreen,
-                                dialogTitle: 'Feedback and Suggestions',
-                                dialogMessage:
-                                    'Feedback is not connected yet.',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const FeedbackSuggestionsPage(),
+                                    ),
+                                  );
+                                },
                               ),
                               _SettingsDivider(),
-                              const _SettingsTile(
+                              _SettingsTile(
                                 icon: Icons.manage_accounts_outlined,
                                 label: 'Edit Account Information',
                                 color: _brandGreen,
-                                dialogTitle: 'Edit Account Information',
-                                dialogMessage:
-                                    'Account editing is not connected yet.',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const EditAccountInformationPage(),
+                                    ),
+                                  );
+                                },
                               ),
                               _SettingsDivider(),
                               const _SettingsTile(
