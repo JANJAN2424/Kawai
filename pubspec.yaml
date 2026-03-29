@@ -57,6 +57,7 @@ flutter:
     - assets/icon.png
     - assets/google.png
     - assets/icons/kamai.png
+    - assets/profiles/
     - assets/sounds/
     - "lib/learnscreens/word&phrases/"
 # numbers page

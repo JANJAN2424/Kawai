@@ -200,6 +200,84 @@ class ReelsCommentAddResult {
   final int commentCount;
 }
 
+enum ReelsNotificationType { like, comment, follow }
+
+class ReelsUserNotification {
+  const ReelsUserNotification({
+    required this.id,
+    required this.type,
+    required this.actorUserId,
+    required this.actorDisplayName,
+    required this.actorUsername,
+    required this.ownerUid,
+    required this.isRead,
+    this.actorProfileImageUrl,
+    this.fileName,
+    this.videoName,
+    this.commentText,
+    this.createdAt,
+  });
+
+  final String id;
+  final ReelsNotificationType type;
+  final String actorUserId;
+  final String actorDisplayName;
+  final String actorUsername;
+  final String ownerUid;
+  final bool isRead;
+  final String? actorProfileImageUrl;
+  final String? fileName;
+  final String? videoName;
+  final String? commentText;
+  final DateTime? createdAt;
+
+  factory ReelsUserNotification.fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    final data = snapshot.data() ?? <String, dynamic>{};
+    final timestamp = data['createdAt'];
+    final createdAt = timestamp is Timestamp ? timestamp.toDate() : null;
+    final rawType = (data['type'] as String?)?.trim();
+    final type = switch (rawType) {
+      'follow' => ReelsNotificationType.follow,
+      'comment' => ReelsNotificationType.comment,
+      _ => ReelsNotificationType.like,
+    };
+    final rawUsername = (data['actorUsername'] as String?)?.trim() ?? 'user';
+    final normalizedUsername = rawUsername.startsWith('@')
+        ? rawUsername.substring(1)
+        : rawUsername;
+    final actorDisplayName =
+        (data['actorDisplayName'] as String?)?.trim().isNotEmpty == true
+        ? (data['actorDisplayName'] as String).trim()
+        : normalizedUsername;
+    final actorProfileImageUrl =
+        (data['actorProfileImageUrl'] as String?)?.trim().isNotEmpty == true
+        ? (data['actorProfileImageUrl'] as String).trim()
+        : null;
+    final fileName = (data['fileName'] as String?)?.trim();
+    final videoName = (data['videoName'] as String?)?.trim();
+    final commentText = (data['commentText'] as String?)?.trim();
+
+    return ReelsUserNotification(
+      id: snapshot.id,
+      type: type,
+      actorUserId: (data['actorUserId'] as String?)?.trim() ?? '',
+      actorDisplayName: actorDisplayName,
+      actorUsername: normalizedUsername,
+      ownerUid: (data['ownerUid'] as String?)?.trim() ?? '',
+      isRead: data['isRead'] == true,
+      actorProfileImageUrl: actorProfileImageUrl,
+      fileName: fileName != null && fileName.isNotEmpty ? fileName : null,
+      videoName: videoName != null && videoName.isNotEmpty ? videoName : null,
+      commentText: commentText != null && commentText.isNotEmpty
+          ? commentText
+          : null,
+      createdAt: createdAt,
+    );
+  }
+}
+
 class ReelsSocialService {
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   static final FirebaseStorage _storage = FirebaseStorage.instance;
@@ -213,6 +291,14 @@ class ReelsSocialService {
       return 'user';
     }
     return trimmed.startsWith('@') ? trimmed.substring(1) : trimmed;
+  }
+
+  static String? _emailUsername(String? email) {
+    final trimmed = email?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return null;
+    }
+    return trimmed.split('@').first.trim();
   }
 
   static String _resolveDisplayName(
@@ -323,6 +409,166 @@ class ReelsSocialService {
         .doc(_reelDocId(ownerUid, fileName));
   }
 
+  static CollectionReference<Map<String, dynamic>> _notificationsRef(
+    String userId,
+  ) {
+    return _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('reels_notifications');
+  }
+
+  static String _likeNotificationId({
+    required String actorUserId,
+    required String ownerUid,
+    required String fileName,
+  }) {
+    final raw = 'like_${_reelDocId(ownerUid, fileName)}_$actorUserId';
+    return raw.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+  }
+
+  static String _followNotificationId(String actorUserId) {
+    final raw = 'follow_$actorUserId';
+    return raw.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+  }
+
+  static Map<String, dynamic> _notificationPayload({
+    required ReelsNotificationType type,
+    required ReelsUserProfileData actorProfile,
+    required String ownerUid,
+    String? fileName,
+    String? videoName,
+    String? commentText,
+  }) {
+    return <String, dynamic>{
+      'type': type.name,
+      'actorUserId': actorProfile.uid,
+      'actorDisplayName': actorProfile.displayName,
+      'actorUsername': actorProfile.username,
+      'actorProfileImageUrl': actorProfile.profileImageUrl ?? '',
+      'ownerUid': ownerUid,
+      'fileName': fileName ?? '',
+      'videoName': videoName ?? '',
+      'commentText': commentText ?? '',
+      'isRead': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  static Future<void> _upsertNotification({
+    required String ownerUid,
+    required String notificationId,
+    required ReelsNotificationType type,
+    required ReelsUserProfileData actorProfile,
+    String? fileName,
+    String? videoName,
+    String? commentText,
+  }) async {
+    if (ownerUid == actorProfile.uid) {
+      return;
+    }
+
+    try {
+      await _notificationsRef(ownerUid).doc(notificationId).set(
+        _notificationPayload(
+          type: type,
+          actorProfile: actorProfile,
+          ownerUid: ownerUid,
+          fileName: fileName,
+          videoName: videoName,
+          commentText: commentText,
+        ),
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('Upserting notification failed for $ownerUid/$notificationId: $e');
+    }
+  }
+
+  static Future<void> _addNotification({
+    required String ownerUid,
+    required ReelsNotificationType type,
+    required ReelsUserProfileData actorProfile,
+    String? fileName,
+    String? videoName,
+    String? commentText,
+  }) async {
+    if (ownerUid == actorProfile.uid) {
+      return;
+    }
+
+    try {
+      await _notificationsRef(ownerUid).add(
+        _notificationPayload(
+          type: type,
+          actorProfile: actorProfile,
+          ownerUid: ownerUid,
+          fileName: fileName,
+          videoName: videoName,
+          commentText: commentText,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Adding notification failed for $ownerUid: $e');
+    }
+  }
+
+  static Future<void> _deleteNotification({
+    required String ownerUid,
+    required String notificationId,
+  }) async {
+    try {
+      await _notificationsRef(ownerUid).doc(notificationId).delete();
+    } catch (e) {
+      debugPrint('Deleting notification failed for $ownerUid/$notificationId: $e');
+    }
+  }
+
+  static Stream<List<ReelsUserNotification>> notificationsStream({
+    required String userId,
+  }) {
+    return _notificationsRef(userId)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) =>
+              snapshot.docs.map(ReelsUserNotification.fromDoc).toList(),
+        );
+  }
+
+  static Stream<int> unreadNotificationCountStream({
+    required String userId,
+  }) {
+    return _notificationsRef(userId)
+        .where('isRead', isEqualTo: false)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
+  }
+
+  static Future<void> markAllNotificationsRead({
+    required String userId,
+  }) async {
+    try {
+      final unreadSnapshot = await _notificationsRef(userId)
+          .where('isRead', isEqualTo: false)
+          .get();
+      if (unreadSnapshot.docs.isEmpty) {
+        return;
+      }
+
+      final batch = _firestore.batch();
+      for (final doc in unreadSnapshot.docs) {
+        batch.update(doc.reference, {
+          'isRead': true,
+          'readAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Marking notifications as read failed for $userId: $e');
+    }
+  }
+
   static Future<ReelsUserProfileData> loadUserProfile({
     required String uid,
     String? fallbackDisplayName,
@@ -424,6 +670,7 @@ class ReelsSocialService {
   }) async {
     final reelRef = _reelRef(ownerUid, fileName);
     final likeRef = reelRef.collection('likes').doc(currentUserId);
+    var isNowLiked = false;
 
     await _firestore.runTransaction((transaction) async {
       final reelSnap = await transaction.get(reelRef);
@@ -445,6 +692,7 @@ class ReelsSocialService {
           'likeCount': currentLikeCount > 0 ? currentLikeCount - 1 : 0,
         }, SetOptions(merge: true));
       } else {
+        isNowLiked = true;
         transaction.set(likeRef, {
           'userId': currentUserId,
           'createdAt': FieldValue.serverTimestamp(),
@@ -455,6 +703,39 @@ class ReelsSocialService {
         }, SetOptions(merge: true));
       }
     });
+
+    if (ownerUid != currentUserId) {
+      if (isNowLiked) {
+        final currentUser = FirebaseAuth.instance.currentUser;
+        final actorProfile = await loadUserProfile(
+          uid: currentUserId,
+          fallbackDisplayName: currentUser?.displayName,
+          fallbackUsername: _emailUsername(currentUser?.email),
+          fallbackProfileImageUrl: currentUser?.photoURL,
+        );
+        await _upsertNotification(
+          ownerUid: ownerUid,
+          notificationId: _likeNotificationId(
+            actorUserId: currentUserId,
+            ownerUid: ownerUid,
+            fileName: fileName,
+          ),
+          type: ReelsNotificationType.like,
+          actorProfile: actorProfile,
+          fileName: fileName,
+          videoName: videoName,
+        );
+      } else {
+        await _deleteNotification(
+          ownerUid: ownerUid,
+          notificationId: _likeNotificationId(
+            actorUserId: currentUserId,
+            ownerUid: ownerUid,
+            fileName: fileName,
+          ),
+        );
+      }
+    }
 
     return loadReelSocialState(
       ownerUid: ownerUid,
@@ -524,6 +805,7 @@ class ReelsSocialService {
         .doc(userId)
         .collection('followers')
         .doc(currentUserId);
+    var isNowFollowing = false;
 
     await _firestore.runTransaction((transaction) async {
       final followingSnap = await transaction.get(currentFollowingRef);
@@ -531,6 +813,7 @@ class ReelsSocialService {
         transaction.delete(currentFollowingRef);
         transaction.delete(targetFollowerRef);
       } else {
+        isNowFollowing = true;
         final timestamp = FieldValue.serverTimestamp();
         transaction.set(currentFollowingRef, {
           'userId': userId,
@@ -542,6 +825,27 @@ class ReelsSocialService {
         });
       }
     });
+
+    if (isNowFollowing) {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      final actorProfile = await loadUserProfile(
+        uid: currentUserId,
+        fallbackDisplayName: currentUser?.displayName,
+        fallbackUsername: _emailUsername(currentUser?.email),
+        fallbackProfileImageUrl: currentUser?.photoURL,
+      );
+      await _upsertNotification(
+        ownerUid: userId,
+        notificationId: _followNotificationId(currentUserId),
+        type: ReelsNotificationType.follow,
+        actorProfile: actorProfile,
+      );
+    } else {
+      await _deleteNotification(
+        ownerUid: userId,
+        notificationId: _followNotificationId(currentUserId),
+      );
+    }
 
     return loadFollowState(userId: userId, currentUserId: currentUserId);
   }
@@ -666,6 +970,17 @@ class ReelsSocialService {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     });
+
+    if (ownerUid != currentUserId) {
+      await _addNotification(
+        ownerUid: ownerUid,
+        type: ReelsNotificationType.comment,
+        actorProfile: profile,
+        fileName: fileName,
+        videoName: videoName,
+        commentText: trimmedText,
+      );
+    }
 
     return ReelsCommentAddResult(
       comment: ReelsComment(
@@ -812,7 +1127,8 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
 
     setState(() => _isSubmitting = true);
     try {
-      final fallbackUsername = (user.email?.split('@').first ?? 'user').trim();
+      final fallbackUsername =
+          ReelsSocialService._emailUsername(user.email) ?? 'user';
       final result = await ReelsSocialService.addComment(
         ownerUid: widget.ownerUid,
         fileName: widget.fileName,

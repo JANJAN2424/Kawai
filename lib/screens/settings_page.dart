@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:kamai/screens/about_developers_page.dart';
 import 'package:kamai/services/auth_session_service.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -222,18 +223,23 @@ class SettingsPage extends StatelessWidget {
                               ),
                             ],
                           ),
-                          child: const Column(
+                          child: Column(
                             children: [
                               _SettingsTile(
                                 icon: Icons.code_outlined,
                                 label: 'About the Developers',
                                 color: _brandGreen,
-                                dialogTitle: 'About the Developers',
-                                dialogMessage:
-                                    'This section is ready for your team details, project credits, and contact information.',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const AboutDevelopersPage(),
+                                    ),
+                                  );
+                                },
                               ),
                               _SettingsDivider(),
-                              _SettingsTile(
+                              const _SettingsTile(
                                 icon: Icons.chat_bubble_outline_rounded,
                                 label: 'Feedback and Suggestions',
                                 color: _brandGreen,
@@ -242,7 +248,7 @@ class SettingsPage extends StatelessWidget {
                                     'Feedback is not connected yet.',
                               ),
                               _SettingsDivider(),
-                              _SettingsTile(
+                              const _SettingsTile(
                                 icon: Icons.manage_accounts_outlined,
                                 label: 'Edit Account Information',
                                 color: _brandGreen,
@@ -251,7 +257,7 @@ class SettingsPage extends StatelessWidget {
                                     'Account editing is not connected yet.',
                               ),
                               _SettingsDivider(),
-                              _SettingsTile(
+                              const _SettingsTile(
                                 icon: Icons.delete_outline_rounded,
                                 label: 'Delete My Account',
                                 color: _dangerRed,
@@ -304,16 +310,18 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.color,
-    required this.dialogTitle,
-    required this.dialogMessage,
+    this.dialogTitle,
+    this.dialogMessage,
+    this.onTap,
     this.accentColor,
   });
 
   final IconData icon;
   final String label;
   final Color color;
-  final String dialogTitle;
-  final String dialogMessage;
+  final String? dialogTitle;
+  final String? dialogMessage;
+  final VoidCallback? onTap;
   final Color? accentColor;
 
   @override
@@ -323,6 +331,11 @@ class _SettingsTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: () async {
+          if (onTap != null) {
+            onTap!.call();
+            return;
+          }
+
           await showDialog<void>(
             context: context,
             builder: (dialogContext) => AlertDialog(
@@ -330,13 +343,13 @@ class _SettingsTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(18),
               ),
               title: Text(
-                dialogTitle,
+                dialogTitle ?? label,
                 style: TextStyle(
                   color: accentColor ?? color,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              content: Text(dialogMessage),
+              content: Text(dialogMessage ?? ''),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),

@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:kamai/customlibrary/custom_library.dart';
+import 'package:kamai/screens/reels_notifications_page.dart';
 import 'package:kamai/screens/reels_profile_page.dart';
 
 // ─── Cache Manager ────────────────────────────────────────────────────────────
@@ -190,6 +191,8 @@ class _ReelsPageState extends State<ReelsPage> {
   int _currentIndex = 0;
   int _playRequestToken = 0;
   final Map<String, ReelsUserProfileData> _userProfileCache = {};
+  ReelsUserProfileData? _currentUserProfile;
+  Stream<int>? _unreadNotificationCountStream;
   String _loadError = '';
 
   // ── BLASTBufferQueue fix ───────────────────────────────────────────────────
@@ -201,6 +204,12 @@ class _ReelsPageState extends State<ReelsPage> {
   @override
   void initState() {
     super.initState();
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId != null) {
+      _unreadNotificationCountStream =
+          ReelsSocialService.unreadNotificationCountStream(userId: currentUserId);
+      unawaited(_loadCurrentUserProfile());
+    }
     _reelsCacheManager.init().then((_) => _loadReels());
   }
 
@@ -222,6 +231,43 @@ class _ReelsPageState extends State<ReelsPage> {
     final profile = await ReelsSocialService.loadUserProfile(uid: uid);
     _userProfileCache[uid] = profile;
     return profile;
+  }
+
+  Future<void> _loadCurrentUserProfile({bool forceRefresh = false}) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      if (mounted && _currentUserProfile != null) {
+        setState(() => _currentUserProfile = null);
+      }
+      return;
+    }
+
+    if (!forceRefresh) {
+      final cached = _userProfileCache[currentUser.uid];
+      if (cached != null) {
+        if (mounted) {
+          setState(() => _currentUserProfile = cached);
+        }
+        return;
+      }
+    }
+
+    final emailPrefix = currentUser.email != null && currentUser.email!.isNotEmpty
+        ? currentUser.email!.split('@').first.trim()
+        : null;
+    final profile = await ReelsSocialService.loadUserProfile(
+      uid: currentUser.uid,
+      fallbackDisplayName: currentUser.displayName,
+      fallbackUsername: emailPrefix,
+      fallbackProfileImageUrl: currentUser.photoURL,
+    );
+    _userProfileCache[currentUser.uid] = profile;
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() => _currentUserProfile = profile);
   }
 
   void _showSnackBar(String message, {Color backgroundColor = const Color(0xFF00782B)}) {
@@ -295,6 +341,70 @@ class _ReelsPageState extends State<ReelsPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _openNotifications() async {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId == null) {
+      _showSnackBar(
+        'You must be logged in to view notifications.',
+        backgroundColor: Colors.red,
+      );
+      return;
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReelsNotificationsPage(userId: currentUserId),
+      ),
+    );
+  }
+
+  Future<void> _openOwnProfile() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      _showSnackBar(
+        'You must be logged in to view your profile.',
+        backgroundColor: Colors.red,
+      );
+      return;
+    }
+
+    final profile = _currentUserProfile;
+    final emailPrefix = currentUser.email != null && currentUser.email!.isNotEmpty
+        ? currentUser.email!.split('@').first.trim()
+        : null;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReelsProfilePage(
+          userId: currentUser.uid,
+          initialDisplayName: profile?.displayName ?? currentUser.displayName,
+          initialUsername: profile?.username ?? emailPrefix,
+          initialProfileImageUrl:
+              profile?.profileImageUrl ?? currentUser.photoURL,
+          initialRoleLabel: profile?.roleLabel,
+        ),
+      ),
+    );
+
+    unawaited(_loadCurrentUserProfile(forceRefresh: true));
+  }
+
+  Future<void> _openRecorder() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const CustomLibraryScreen(),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await _refreshReels();
   }
 
   Future<void> _openComments(int index) async {
@@ -403,6 +513,25 @@ class _ReelsPageState extends State<ReelsPage> {
         });
       }
     }
+  }
+
+  Future<void> _refreshReels() async {
+    _playRequestToken++;
+    for (final reel in _reels) {
+      reel.disposePlayer();
+    }
+    _userProfileCache.clear();
+
+    if (mounted) {
+      setState(() {
+        _reels = [];
+        _isLoading = true;
+        _currentIndex = 0;
+      });
+    }
+
+    await _loadCurrentUserProfile(forceRefresh: true);
+    await _loadReels();
   }
 
   Future<void> _prepareReel(int index) async {
@@ -594,6 +723,229 @@ class _ReelsPageState extends State<ReelsPage> {
     );
   }
 
+  String _currentUserDisplayLabel() {
+    final profileName = _currentUserProfile?.displayName.trim();
+    if (profileName != null && profileName.isNotEmpty) {
+      return profileName;
+    }
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final authName = currentUser?.displayName?.trim();
+    if (authName != null && authName.isNotEmpty) {
+      return authName;
+    }
+
+    final email = currentUser?.email?.trim();
+    final emailPrefix = email != null && email.isNotEmpty
+        ? email.split('@').first.trim()
+        : null;
+    if (emailPrefix != null && emailPrefix.isNotEmpty) {
+      return emailPrefix;
+    }
+
+    return 'You';
+  }
+
+  String? _currentUserProfileImageUrl() {
+    final profileImageUrl = _currentUserProfile?.profileImageUrl?.trim();
+    if (profileImageUrl != null && profileImageUrl.isNotEmpty) {
+      return profileImageUrl;
+    }
+
+    final authPhotoUrl = FirebaseAuth.instance.currentUser?.photoURL?.trim();
+    if (authPhotoUrl != null && authPhotoUrl.isNotEmpty) {
+      return authPhotoUrl;
+    }
+
+    return null;
+  }
+
+  Widget _buildBottomActionButton({
+    required Widget child,
+    required VoidCallback onTap,
+    double size = 48,
+    Color backgroundColor = const Color(0x66000000),
+    Color borderColor = const Color(0x66FFFFFF),
+    EdgeInsets padding = EdgeInsets.zero,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          shape: BoxShape.circle,
+          border: Border.all(color: borderColor, width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.2),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: padding,
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotificationsButton() {
+    final stream = _unreadNotificationCountStream;
+
+    return _buildBottomActionButton(
+      onTap: () => unawaited(_openNotifications()),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Center(
+            child: Icon(
+              Icons.notifications_none_rounded,
+              color: Colors.white,
+              size: 26,
+            ),
+          ),
+          if (stream != null)
+            StreamBuilder<int>(
+              stream: stream,
+              initialData: 0,
+              builder: (context, snapshot) {
+                final count = snapshot.data ?? 0;
+                if (count <= 0) {
+                  return const SizedBox.shrink();
+                }
+
+                final label = count > 9 ? '9+' : '$count';
+                return Positioned(
+                  top: 7,
+                  right: 6,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE53935),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white, width: 1.2),
+                    ),
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecordButton() {
+    return _buildBottomActionButton(
+      onTap: () => unawaited(_openRecorder()),
+      size: 56,
+      backgroundColor: Colors.white,
+      borderColor: Colors.white,
+      child: const Center(
+        child: Icon(
+          Icons.add,
+          color: Color(0xFF00782B),
+          size: 30,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMyProfileButton() {
+    final imageUrl = _currentUserProfileImageUrl();
+    final displayLabel = _currentUserDisplayLabel();
+
+    return _buildBottomActionButton(
+      onTap: () => unawaited(_openOwnProfile()),
+      padding: const EdgeInsets.all(3),
+      child: imageUrl != null
+          ? ClipOval(
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                errorBuilder: (_, __, ___) => Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF00782B),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: Text(
+                      _getInitials(displayLabel),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF00782B),
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: Text(
+                  _getInitials(displayLabel),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildBottomActionBar() {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: MediaQuery.of(context).padding.bottom + 20,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0x33000000),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildNotificationsButton(),
+              const SizedBox(width: 16),
+              _buildRecordButton(),
+              const SizedBox(width: 16),
+              _buildMyProfileButton(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -622,18 +974,7 @@ class _ReelsPageState extends State<ReelsPage> {
           //   tooltip: 'Cache',
           // ),
           IconButton(
-            onPressed: () {
-              for (final r in _reels) {
-                r.disposePlayer();
-              }
-              _userProfileCache.clear();
-              setState(() {
-                _reels = [];
-                _isLoading = true;
-                _currentIndex = 0;
-              });
-              _loadReels();
-            },
+            onPressed: () => unawaited(_refreshReels()),
             icon: const Icon(Icons.refresh, color: Colors.white),
             tooltip: 'Refresh',
           ),
@@ -643,54 +984,29 @@ class _ReelsPageState extends State<ReelsPage> {
           ? const Center(
               child: CircularProgressIndicator(color: Color(0xFF00782B)),
             )
-          : _reels.isEmpty
-          ? _emptyState()
           : Stack(
               children: [
-                PageView.builder(
-                  controller: _pageController,
-                  scrollDirection: Axis.vertical,
-                  itemCount: _reels.length,
-                  onPageChanged: _onPageChanged,
-                  itemBuilder: (context, index) {
-                    return _ReelCard(
-                      reel: _reels[index],
-                      isActive: index == _currentIndex,
-                      getInitials: _getInitials,
-                      onLike: () => _toggleLike(index),
-                      onOpenComments: () => _openComments(index),
-                      onOpenProfile: () => _openProfile(_reels[index]),
-                    );
-                  },
+                Positioned.fill(
+                  child: _reels.isEmpty
+                      ? _emptyState()
+                      : PageView.builder(
+                          controller: _pageController,
+                          scrollDirection: Axis.vertical,
+                          itemCount: _reels.length,
+                          onPageChanged: _onPageChanged,
+                          itemBuilder: (context, index) {
+                            return _ReelCard(
+                              reel: _reels[index],
+                              isActive: index == _currentIndex,
+                              getInitials: _getInitials,
+                              onLike: () => _toggleLike(index),
+                              onOpenComments: () => _openComments(index),
+                              onOpenProfile: () => _openProfile(_reels[index]),
+                            );
+                          },
+                        ),
                 ),
-                Positioned(
-                  bottom: MediaQuery.of(context).padding.bottom + 20,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: GestureDetector(
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CustomLibraryScreen(),
-                        ),
-                      ),
-                      child: Container(
-                        width: 56,
-                        height: 56,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.add,
-                          color: Color(0xFF00782B),
-                          size: 30,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                _buildBottomActionBar(),
               ],
             ),
     );
