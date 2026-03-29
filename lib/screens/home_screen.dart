@@ -6,6 +6,7 @@ import 'package:kamai/learnscreens/Letters/letter.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
 import 'package:kamai/screens/camera_flashcard_screen.dart';
 import 'package:kamai/screens/camera_recognition/ai_kam_screen.dart';
+import 'package:kamai/screens/chatbot_screen.dart';
 import 'package:kamai/screens/settings_page.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -426,7 +427,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       // Chat icon
                       GestureDetector(
-                        onTap: () {},
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ChatbotScreen(),
+                          ),
+                        ),
                         child: const Padding(
                           padding: EdgeInsets.only(bottom: 6),
                           child: Icon(

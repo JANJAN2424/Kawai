@@ -58,6 +58,7 @@ flutter:
     - assets/icon.png
     - assets/google.png
     - assets/icons/kamai.png
+    - assets/config/
     - assets/profiles/
     - assets/sounds/
     - "lib/learnscreens/word&phrases/"

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kamai/data/app_knowledge_base.dart';
 
 class AboutDevelopersPage extends StatelessWidget {
   const AboutDevelopersPage({super.key});
@@ -6,54 +7,6 @@ class AboutDevelopersPage extends StatelessWidget {
   static const Color _brandGreen = Color(0xFF00782B);
   static const Color _cardGreen = Color(0xFF008A31);
   static const Color _avatarGreen = Color(0xFF57E388);
-
-  static const List<_DeveloperProfile> _developers = [
-    _DeveloperProfile(
-      name: 'Justin Montenegro',
-      email: 'jmontenegro@nemsu.edu.ph',
-      roles: [
-        'Project Manager',
-        '\n Lead UI/UX Designer',
-        '\n Quality Assurance Specialist',
-      ],
-      imagePath: 'assets/profiles/Justin Montenegro.jpg',
-    ),
-    _DeveloperProfile(
-      name: 'Abigail E. Salimpuran',
-      email: 'aesalimpuran@nemsu.edu.ph',
-      roles: [
-        'Documentation Lead',
-        '\n Data Gatherer',
-      ],
-      imagePath: 'assets/profiles/Abigail E. Salimpuran.jpg',
-    ),
-    _DeveloperProfile(
-      name: 'Jason E. Diaz',
-      email: 'jediaz@nemsu.edu.ph',
-      roles: [
-        'Mobile Application Developer',
-        '\n Documentation Assistant',
-      ],
-      imagePath: 'assets/profiles/Jason E. Diaz.jpg',
-    ),
-    _DeveloperProfile(
-      name: 'Reymond Roger A. Bagnol',
-      email: 'rrbagnol@nemsu.edu.ph',
-      roles: [
-        'Model Training Specialist',
-      ],
-      imagePath: 'assets/profiles/Reymond Roger A. Bagnol.jpg',
-    ),
-    _DeveloperProfile(
-      name: 'Edgardo S. Patrimonio Jr',
-      email: 'espatrimoniojr@nemsu.edu.ph',
-      roles: [
-        'Mobile Application Developer',
-        '\n Model Training Specialist',
-      ],
-      imagePath: 'assets/profiles/Edgardo S. Patrimonio Jr.jpg',
-    ),
-  ];
 
   String _getInitials(String name) {
     final parts = name
@@ -67,10 +20,12 @@ class AboutDevelopersPage extends StatelessWidget {
     if (parts.isEmpty) {
       return 'KA';
     }
-    return parts.first.substring(0, parts.first.length.clamp(0, 2)).toUpperCase();
+    return parts.first
+        .substring(0, parts.first.length.clamp(0, 2))
+        .toUpperCase();
   }
 
-  Widget _buildAvatar(_DeveloperProfile developer) {
+  Widget _buildAvatar(DeveloperProfile developer) {
     return Container(
       width: 96,
       height: 96,
@@ -99,7 +54,7 @@ class AboutDevelopersPage extends StatelessWidget {
     );
   }
 
-  Widget _buildDeveloperCard(_DeveloperProfile developer) {
+  Widget _buildDeveloperCard(DeveloperProfile developer) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
@@ -140,7 +95,7 @@ class AboutDevelopersPage extends StatelessWidget {
           _buildAvatar(developer),
           const SizedBox(height: 14),
           Text(
-            developer.roles.join(', '),
+            developer.roles.join(', \n'),
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white,
@@ -199,10 +154,12 @@ class AboutDevelopersPage extends StatelessWidget {
                   4,
                   MediaQuery.of(context).padding.bottom + 18,
                 ),
-                itemCount: _developers.length,
+                itemCount: AppKnowledgeBase.developers.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
-                  return _buildDeveloperCard(_developers[index]);
+                  return _buildDeveloperCard(
+                    AppKnowledgeBase.developers[index],
+                  );
                 },
               ),
             ),
@@ -211,18 +168,4 @@ class AboutDevelopersPage extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DeveloperProfile {
-  const _DeveloperProfile({
-    required this.name,
-    required this.email,
-    required this.roles,
-    required this.imagePath,
-  });
-
-  final String name;
-  final String email;
-  final List<String> roles;
-  final String imagePath;
 }

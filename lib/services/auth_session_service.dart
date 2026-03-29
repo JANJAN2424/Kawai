@@ -4,7 +4,13 @@ import 'package:google_sign_in/google_sign_in.dart';
 class AuthSessionService {
   AuthSessionService._();
 
-  static final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email']);
+  static const String _googleWebClientId =
+      '730584972686-97ommo7mr4su68a00hgir3kub09dft3k.apps.googleusercontent.com';
+
+  static final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: ['email'],
+    serverClientId: _googleWebClientId,
+  );
 
   static Future<void> clearGoogleAccountSelection() async {
     try {
