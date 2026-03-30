@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:kamai/services/reels_moderation_service.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   final String videoUrl;
@@ -52,7 +54,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<File> _getCacheFile() async {
     final dir = await getApplicationDocumentsDirectory();
     final cacheDir = Directory('${dir.path}/video_cache');
-    if (!await cacheDir.exists()) { await cacheDir.create(recursive: true); }
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
+    }
     final safeName = widget.videoName
         .replaceAll(RegExp(r'[^\w\s-]'), '')
         .replaceAll(' ', '_');
@@ -122,7 +126,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
     } catch (e) {
       try {
-        if (await cacheFile.exists()) { await cacheFile.delete(); }
+        if (await cacheFile.exists()) {
+          await cacheFile.delete();
+        }
       } catch (_) {}
       rethrow;
     }
@@ -147,7 +153,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<void> _redownload() async {
     try {
       final f = await _getCacheFile();
-      if (await f.exists()) { await f.delete(); }
+      if (await f.exists()) {
+        await f.delete();
+      }
     } catch (_) {}
     await _loadVideo();
   }
@@ -155,7 +163,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<void> _uploadToReels() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      if (!mounted) { return; }
+      if (!mounted) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('You must be logged in to upload.'),
@@ -168,10 +178,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: KawAIColors.cream,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Upload to Reels'),
         content: Text(
-            'Share "${widget.videoName}" to KamAI Reels so others can see it?'),
+          'Share "${widget.videoName}" to KamAI Reels so others can see it? '
+          'Public uploads may be limited later if safety checks flag them.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -180,7 +194,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00782B),
+              backgroundColor: KawAIColors.deepTeal,
               foregroundColor: Colors.white,
             ),
             child: const Text('Upload'),
@@ -189,7 +203,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       ),
     );
 
-    if (confirmed != true) { return; }
+    if (confirmed != true) {
+      return;
+    }
 
     setState(() {
       _isUploading = true;
@@ -228,27 +244,54 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
 
       await uploadTask.whenComplete(() {});
+      var moderationMetadataSynced = true;
+      ReelModerationReviewResult? reviewResult;
+      try {
+        await ReelsModerationService.registerUploadedReel(
+          ownerUid: user.uid,
+          fileName: fileName,
+          videoName: widget.videoName,
+        );
+        reviewResult = await ReelsModerationService.reviewUploadedVideo(
+          file: cacheFile,
+          ownerUid: user.uid,
+          fileName: fileName,
+          videoName: widget.videoName,
+        );
+      } catch (error) {
+        moderationMetadataSynced = false;
+        debugPrint('Reel moderation registration failed: $error');
+      }
 
-      if (!mounted) { return; }
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _isUploading = false;
         _uploadedToReels = true;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Row(
             children: [
-              Icon(Icons.check_circle, color: Colors.white),
-              SizedBox(width: 8),
-              Text('Uploaded to KamAI Reels!'),
+              const Icon(Icons.check_circle, color: Colors.white),
+              const SizedBox(width: 8),
+              Text(
+                moderationMetadataSynced
+                    ? (reviewResult?.feedbackMessage ??
+                          'Uploaded to KamAI Reels. Safety checks stay active.')
+                    : 'Uploaded to KamAI Reels, but safety metadata is still missing.',
+              ),
             ],
           ),
-          backgroundColor: Color(0xFF00782B),
-          duration: Duration(seconds: 3),
+          backgroundColor: KawAIColors.jade,
+          duration: const Duration(seconds: 3),
         ),
       );
     } catch (e) {
-      if (!mounted) { return; }
+      if (!mounted) {
+        return;
+      }
       setState(() => _isUploading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -269,9 +312,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: KawAIColors.mist,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: KawAIColors.deepTeal,
         foregroundColor: Colors.white,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,8 +329,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 children: [
                   Icon(Icons.offline_bolt, color: Colors.white70, size: 11),
                   SizedBox(width: 3),
-                  Text('Playing offline',
-                      style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  Text(
+                    'Playing offline',
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
                 ],
               ),
           ],
@@ -299,10 +344,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 margin: const EdgeInsets.only(right: 4),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: _mirrored ? Colors.white24 : Colors.transparent,
+                  color: _mirrored
+                      ? KawAIColors.softGold.withOpacity(0.24)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.white38),
                 ),
@@ -311,9 +360,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   children: [
                     Icon(Icons.flip, color: Colors.white, size: 14),
                     SizedBox(width: 4),
-                    Text('Mirror',
-                        style:
-                            TextStyle(color: Colors.white, fontSize: 11)),
+                    Text(
+                      'Mirror',
+                      style: TextStyle(color: Colors.white, fontSize: 11),
+                    ),
                   ],
                 ),
               ),
@@ -328,7 +378,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       ),
       bottomNavigationBar: _isReady
           ? Container(
-              color: Colors.black,
+              decoration: BoxDecoration(
+                color: KawAIColors.cream,
+                boxShadow: [
+                  BoxShadow(
+                    color: KawAIColors.deepTeal.withOpacity(0.12),
+                    blurRadius: 20,
+                    offset: const Offset(0, -6),
+                  ),
+                ],
+              ),
               padding: EdgeInsets.only(
                 left: 16,
                 right: 16,
@@ -341,13 +400,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.cloud_upload,
-                                color: Color(0xFF00782B), size: 18),
+                            const Icon(
+                              Icons.cloud_upload,
+                              color: KawAIColors.jade,
+                              size: 18,
+                            ),
                             const SizedBox(width: 8),
                             Text(
-                              'Uploading… ${(_uploadProgress * 100).toStringAsFixed(0)}%',
+                              'Uploading... ${(_uploadProgress * 100).toStringAsFixed(0)}%',
                               style: const TextStyle(
-                                  color: Colors.white, fontSize: 13),
+                                color: KawAIColors.deepTeal,
+                                fontSize: 13,
+                              ),
                             ),
                           ],
                         ),
@@ -357,9 +421,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           child: LinearProgressIndicator(
                             value: _uploadProgress,
                             minHeight: 6,
-                            backgroundColor: Colors.white12,
+                            backgroundColor: KawAIColors.mint,
                             valueColor: const AlwaysStoppedAnimation<Color>(
-                                Color(0xFF00782B)),
+                              KawAIColors.jade,
+                            ),
                           ),
                         ),
                       ],
@@ -380,65 +445,83 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               ? 'Uploaded to Reels'
                               : 'Upload to Reels',
                           style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _uploadedToReels
-                              ? Colors.grey[700]
-                              : const Color(0xFF00782B),
+                              ? KawAIColors.mutedInk
+                              : KawAIColors.deepTeal,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
             )
           : null,
-      body: _buildBody(),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: KawAIGradients.appBackground),
+        child: _buildBody(),
+      ),
     );
   }
 
   Widget _buildBody() {
     if (_isDownloading) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.download_rounded,
-                  color: Color(0xFF00782B), size: 56),
-              const SizedBox(height: 24),
-              Text(
-                widget.videoName,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              const Text('Saving for offline playback…',
-                  style: TextStyle(color: Colors.white38, fontSize: 13)),
-              const SizedBox(height: 24),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: _downloadProgress > 0 ? _downloadProgress : null,
-                  minHeight: 10,
-                  backgroundColor: Colors.white12,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF00782B)),
+        child: _buildStateCard(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.download_rounded,
+                  color: KawAIColors.jade,
+                  size: 56,
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                _downloadProgress > 0
-                    ? '${(_downloadProgress * 100).toStringAsFixed(0)}%'
-                    : 'Connecting…',
-                style: const TextStyle(color: Colors.white54, fontSize: 14),
-              ),
-            ],
+                const SizedBox(height: 24),
+                Text(
+                  widget.videoName,
+                  style: const TextStyle(
+                    color: KawAIColors.deepTeal,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Saving for offline playback...',
+                  style: TextStyle(color: KawAIColors.mutedInk, fontSize: 13),
+                ),
+                const SizedBox(height: 24),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: _downloadProgress > 0 ? _downloadProgress : null,
+                    minHeight: 10,
+                    backgroundColor: KawAIColors.mint,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      KawAIColors.jade,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  _downloadProgress > 0
+                      ? '${(_downloadProgress * 100).toStringAsFixed(0)}%'
+                      : 'Connecting...',
+                  style: const TextStyle(
+                    color: KawAIColors.mutedInk,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -446,37 +529,48 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
     if (_hasError) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.videocam_off, color: Colors.red, size: 64),
-              const SizedBox(height: 16),
-              const Text('Could not play this video.',
+        child: _buildStateCard(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.videocam_off, color: Colors.red, size: 64),
+                const SizedBox(height: 16),
+                const Text(
+                  'Could not play this video.',
                   style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Text(_errorMessage,
-                  style:
-                      const TextStyle(color: Colors.white38, fontSize: 11),
+                    color: KawAIColors.deepTeal,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _errorMessage,
+                  style: const TextStyle(
+                    color: KawAIColors.mutedInk,
+                    fontSize: 11,
+                  ),
                   textAlign: TextAlign.center,
                   maxLines: 6,
-                  overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _loadVideo,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF00782B),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 28, vertical: 14),
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: _loadVideo,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: KawAIColors.deepTeal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -486,8 +580,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       return Center(
         child: Transform(
           alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..scale(_mirrored ? -1.0 : 1.0, 1.0),
+          transform: Matrix4.identity()..scale(_mirrored ? -1.0 : 1.0, 1.0),
           child: Video(
             controller: _videoController!,
             controls: AdaptiveVideoControls,
@@ -497,7 +590,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
 
     return const Center(
-      child: CircularProgressIndicator(color: Color(0xFF00782B)),
+      child: CircularProgressIndicator(color: KawAIColors.deepTeal),
+    );
+  }
+
+  Widget _buildStateCard({required Widget child}) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 460),
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.88),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: KawAIShadows.glass,
+      ),
+      child: child,
     );
   }
 }

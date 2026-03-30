@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:kamai/customlibrary/custom_library.dart';
 import 'package:kamai/screens/reels_notifications_page.dart';
 import 'package:kamai/screens/reels_profile_page.dart';
+import 'package:kamai/services/reels_moderation_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
 // ─── Cache Manager ────────────────────────────────────────────────────────────
@@ -178,6 +179,8 @@ class _ReelsCacheManager {
 final _reelsCacheManager = _ReelsCacheManager();
 
 enum _ReelsFeedTab { forYou, following }
+
+enum _ReelOwnerAction { delete }
 
 // ─── ReelsPage ────────────────────────────────────────────────────────────────
 
@@ -560,6 +563,82 @@ class _ReelsPageState extends State<ReelsPage> {
     );
   }
 
+  bool _canDeleteReel(_ReelItem reel) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    return currentUserId != null && currentUserId == reel.uid;
+  }
+
+  Future<void> _deleteReel(int index) async {
+    if (index < 0 || index >= _reels.length) {
+      return;
+    }
+
+    final reel = _reels[index];
+    if (!_canDeleteReel(reel) || reel.isDeleteBusy) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: KawAIColors.cream,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Delete Reel',
+          style: TextStyle(
+            color: KawAIColors.deepTeal,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          'Delete "${reel.videoName}"? This cannot be undone.',
+          style: const TextStyle(color: KawAIColors.ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    setState(() => reel.isDeleteBusy = true);
+    try {
+      reel.disposePlayer();
+      await ReelsSocialService.deleteReel(ownerUid: reel.uid, fileName: reel.fileName);
+      if (!mounted) {
+        return;
+      }
+      await _refreshReels();
+      _showSnackBar('Reel deleted.', backgroundColor: Colors.red.shade700);
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      _showSnackBar(
+        'Unable to delete this reel right now.',
+        backgroundColor: Colors.red,
+      );
+      if (_allReels.contains(reel) || _reels.contains(reel)) {
+        setState(() => reel.isDeleteBusy = false);
+      }
+    }
+  }
+
   Future<void> _loadReels() async {
     setState(() {
       _loadError = '';
@@ -575,10 +654,30 @@ class _ReelsPageState extends State<ReelsPage> {
       await Future.wait(
         result.prefixes.map((folder) async {
           final uid = folder.name;
-          final profile = await _getUserProfile(uid);
           final videos = await folder.listAll();
+          final moderationRecords =
+              await ReelsModerationService.loadReelRecords(
+                videos.items.map(
+                  (video) =>
+                      ReelModerationTarget(ownerUid: uid, fileName: video.name),
+                ),
+              );
+          final visibleVideos = videos.items
+              .where((video) {
+                final record =
+                    moderationRecords[ReelsModerationService.reelDocId(
+                      uid,
+                      video.name,
+                    )];
+                return ReelsModerationService.isPublicReelVisible(record);
+              })
+              .toList(growable: false);
+          if (visibleVideos.isEmpty) {
+            return;
+          }
+          final profile = await _getUserProfile(uid);
           await Future.wait(
-            videos.items.map((video) async {
+            visibleVideos.map((video) async {
               try {
                 final results = await Future.wait([
                   video.getDownloadURL(),
@@ -1162,6 +1261,8 @@ class _ReelsPageState extends State<ReelsPage> {
             onLike: () => _toggleLike(index),
             onOpenComments: () => _openComments(index),
             onOpenProfile: () => _openProfile(_reels[index]),
+            canDeleteReel: _canDeleteReel(_reels[index]),
+            onDeleteReel: () => _deleteReel(index),
           );
         },
       ),
@@ -1443,6 +1544,7 @@ class _ReelItem {
   int likeCount;
   int commentCount;
   bool isLikeBusy = false;
+  bool isDeleteBusy = false;
   Future<void>? _prepareFuture;
   int _playerGeneration = 0;
 
@@ -1526,6 +1628,8 @@ class _ReelCard extends StatefulWidget {
   final Future<void> Function() onLike;
   final VoidCallback onOpenComments;
   final VoidCallback onOpenProfile;
+  final bool canDeleteReel;
+  final Future<void> Function()? onDeleteReel;
 
   const _ReelCard({
     required this.reel,
@@ -1534,6 +1638,8 @@ class _ReelCard extends StatefulWidget {
     required this.onLike,
     required this.onOpenComments,
     required this.onOpenProfile,
+    required this.canDeleteReel,
+    this.onDeleteReel,
   });
 
   @override
@@ -1764,19 +1870,46 @@ class _ReelCardState extends State<_ReelCard> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 28),
-                GestureDetector(
-                  onTap: () {},
-                  child: Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.identity()..scale(-1.0, 1.0),
-                    // child: const Icon(
-                    //   Icons.reply_rounded,
-                    //   color: Colors.white,
-                    //   size: 28,
-                    // ),
+                if (widget.canDeleteReel) ...[
+                  const SizedBox(height: 24),
+                  PopupMenuButton<_ReelOwnerAction>(
+                    enabled:
+                        !widget.reel.isDeleteBusy && widget.onDeleteReel != null,
+                    color: const Color(0xFF1F1F1F),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    onSelected: (action) {
+                      if (action == _ReelOwnerAction.delete &&
+                          widget.onDeleteReel != null) {
+                        unawaited(widget.onDeleteReel!());
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem<_ReelOwnerAction>(
+                        value: _ReelOwnerAction.delete,
+                        child: Text(
+                          'Delete reel',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                    icon: widget.reel.isDeleteBusy
+                        ? const SizedBox(
+                            width: 26,
+                            height: 26,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.more_horiz_rounded,
+                            color: Colors.white,
+                            size: 30,
+                          ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

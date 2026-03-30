@@ -77,10 +77,47 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       ReelsNotificationType.follow => '$actor started following you',
       ReelsNotificationType.comment => '$actor commented on your reel',
       ReelsNotificationType.like => '$actor liked your reel',
+      ReelsNotificationType.moderation => switch (
+        notification.moderationAction
+      ) {
+        'approved' => notification.contentType == 'comment'
+            ? 'Your comment was approved'
+            : 'Your reel was approved',
+        'deleted' => notification.contentType == 'comment'
+            ? 'Your comment was deleted'
+            : 'Your reel was deleted',
+        'removed' => notification.contentType == 'comment'
+            ? 'Your comment was removed'
+            : 'Your reel was removed',
+        _ => 'Admin updated your content',
+      },
     };
   }
 
   String _subtitleFor(ReelsUserNotification notification) {
+    if (notification.type == ReelsNotificationType.moderation) {
+      final message = notification.message?.trim();
+      if (message != null && message.isNotEmpty) {
+        return _truncate(message);
+      }
+
+      if (notification.contentType == 'comment') {
+        final comment = notification.commentText?.trim();
+        if (comment != null && comment.isNotEmpty) {
+          return '"${_truncate(comment)}"';
+        }
+      }
+
+      final videoName = notification.videoName?.trim();
+      if (videoName != null && videoName.isNotEmpty) {
+        return _truncate(videoName, maxLength: 56);
+      }
+
+      return notification.contentType == 'comment'
+          ? 'One of your comments'
+          : 'One of your reels';
+    }
+
     if (notification.type == ReelsNotificationType.comment) {
       final comment = notification.commentText?.trim();
       if (comment != null && comment.isNotEmpty) {
@@ -105,6 +142,14 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       ReelsNotificationType.follow => Icons.person_add_alt_1_rounded,
       ReelsNotificationType.comment => Icons.chat_bubble_rounded,
       ReelsNotificationType.like => Icons.favorite_rounded,
+      ReelsNotificationType.moderation => switch (
+        notification.moderationAction
+      ) {
+        'approved' => Icons.verified_rounded,
+        'deleted' => Icons.delete_forever_rounded,
+        'removed' => Icons.gpp_bad_rounded,
+        _ => Icons.admin_panel_settings_rounded,
+      },
     };
   }
 
@@ -113,10 +158,34 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       ReelsNotificationType.follow => const Color(0xFF123D4A),
       ReelsNotificationType.comment => const Color(0xFF123D4A),
       ReelsNotificationType.like => const Color(0xFFE53935),
+      ReelsNotificationType.moderation => switch (
+        notification.moderationAction
+      ) {
+        'approved' => const Color(0xFF00782B),
+        'deleted' => const Color(0xFFD32F2F),
+        'removed' => const Color(0xFFF57C00),
+        _ => const Color(0xFF123D4A),
+      },
     };
   }
 
   Widget _buildAvatar(ReelsUserNotification notification) {
+    if (notification.type == ReelsNotificationType.moderation) {
+      return Container(
+        width: 54,
+        height: 54,
+        decoration: const BoxDecoration(
+          color: Color(0xFF123D4A),
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(
+          Icons.admin_panel_settings_rounded,
+          color: Colors.white,
+          size: 28,
+        ),
+      );
+    }
+
     final imageUrl = notification.actorProfileImageUrl;
     if (imageUrl != null && imageUrl.isNotEmpty) {
       return ClipOval(
@@ -290,7 +359,7 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'When someone follows you, likes your reels, or comments on them, it will show up here.',
+            'Likes, comments, follows, and admin updates about your reels will show up here.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Color(0xFF6B8576),

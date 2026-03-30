@@ -7,7 +7,10 @@ import 'package:media_kit/media_kit.dart';
 import 'package:kamai/screens/landing_page.dart';
 import 'package:kamai/screens/login_page.dart';
 import 'package:kamai/screens/register_page.dart';
+import 'package:kamai/screens/dashboard_router_screen.dart';
 import 'package:kamai/screens/home_screen.dart';
+import 'package:kamai/screens/admin_dashboard_screen.dart';
+import 'package:kamai/services/app_notification_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'firebase_options.dart';
 
@@ -28,11 +31,25 @@ Future<void> main() async {
   );
 
   MediaKit.ensureInitialized();
+  await AppNotificationService.initialize();
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AppNotificationService.flushPendingNavigation();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,12 +57,15 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'KamAI',
       theme: KawAITheme.build(),
+      navigatorKey: AppNotificationService.navigatorKey,
       initialRoute: '/',
       routes: {
         '/': (context) => const AuthWrapper(),
         '/login': (context) => const LoginScreen(),
         '/register': (context) => const RegisterScreen(),
         '/home': (context) => const HomeScreen(),
+        '/dashboard': (context) => const DashboardRouterScreen(),
+        '/admin': (context) => const AdminDashboardScreen(),
         '/landing': (context) => const LandingPage(),
       },
       onUnknownRoute: (settings) {
@@ -80,7 +100,7 @@ class AuthWrapper extends StatelessWidget {
         if (snapshot.hasData &&
             snapshot.data != null &&
             snapshot.data!.emailVerified) {
-          return const HomeScreen();
+          return DashboardRouterScreen(user: snapshot.data);
         }
 
         // ── No user (signed out) or not verified → Landing ────────

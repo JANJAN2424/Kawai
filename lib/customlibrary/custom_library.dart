@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:kamai/services/reels_moderation_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'video_gallery_screen.dart';
 
@@ -16,8 +17,7 @@ class CustomLibraryScreen extends StatefulWidget {
 
 class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   // Record with a lighter profile so the uploaded file is already compressed.
-  static const ResolutionPreset _recordingResolution =
-      ResolutionPreset.medium;
+  static const ResolutionPreset _recordingResolution = ResolutionPreset.medium;
   static const int _recordingFps = 24;
   static const int _recordingVideoBitrate = 1000000;
   static const int _recordingAudioBitrate = 48000;
@@ -280,8 +280,27 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       final snapshot = await uploadTask.whenComplete(() {});
       final downloadUrl = await snapshot.ref.getDownloadURL();
       debugPrint('Uploaded to Firebase: $downloadUrl');
+      final localFile = File(path);
+      var moderationMetadataSynced = true;
+      ReelModerationReviewResult? reviewResult;
+      try {
+        await ReelsModerationService.registerUploadedReel(
+          ownerUid: user.uid,
+          fileName: fileName,
+          videoName: videoName,
+        );
+        reviewResult = await ReelsModerationService.reviewUploadedVideo(
+          file: localFile,
+          ownerUid: user.uid,
+          fileName: fileName,
+          videoName: videoName,
+        );
+      } catch (error) {
+        moderationMetadataSynced = false;
+        debugPrint('Reel moderation registration failed: $error');
+      }
 
-      await File(path).delete();
+      await localFile.delete();
 
       if (!mounted) {
         return;
@@ -292,7 +311,12 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('"$videoName" saved successfully!'),
+          content: Text(
+            moderationMetadataSynced
+                ? (reviewResult?.feedbackMessage ??
+                      '"$videoName" saved. Reels safety checks remain active.')
+                : '"$videoName" saved, but moderation metadata did not sync yet.',
+          ),
           backgroundColor: KawAIColors.jade,
           duration: const Duration(seconds: 2),
         ),
@@ -370,9 +394,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                   ? Colors.red.withOpacity(0.85)
                   : KawAIColors.deepTeal.withOpacity(0.82),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: KawAIColors.softGold.withOpacity(0.55),
-              ),
+              border: Border.all(color: KawAIColors.softGold.withOpacity(0.55)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

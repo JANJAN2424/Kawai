@@ -9,6 +9,7 @@ import 'package:kamai/screens/camera_recognition/ai_kam_screen.dart';
 import 'package:kamai/screens/chatbot_screen.dart';
 import 'package:kamai/screens/reels.dart';
 import 'package:kamai/screens/settings_page.dart';
+import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -35,6 +36,9 @@ class _HomeScreenState extends State<HomeScreen>
       duration: const Duration(milliseconds: 900),
     )..forward();
     _loadUserData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showAnnouncementIfNeeded();
+    });
   }
 
   @override
@@ -104,6 +108,51 @@ class _HomeScreenState extends State<HomeScreen>
       return parts[0][0].toUpperCase();
     }
     return 'K';
+  }
+
+  Future<void> _showAnnouncementIfNeeded() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      return;
+    }
+
+    final announcement =
+        await AdminContentService.loadLatestActiveAnnouncementForUser(
+          userId: currentUser.uid,
+        );
+    if (!mounted || announcement == null || !announcement.isActive) {
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: KawAIColors.cream,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(
+          announcement.title,
+          style: const TextStyle(
+            color: KawAIColors.deepTeal,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          announcement.message,
+          style: const TextStyle(color: KawAIColors.ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+
+    await AdminContentService.markAnnouncementSeen(
+      userId: currentUser.uid,
+      announcementId: announcement.id,
+    );
   }
 
   String _getTimeBasedGreeting() {
@@ -380,9 +429,18 @@ class _HeaderSection extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: 2),
-                Text(
-                  'Dashboard and Learning Hub about deaf culture and sign language',
-                  style: TextStyle(fontSize: 15, color: KawAIColors.softGold),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    'Dashboard and Learning Hub about deaf culture and sign language',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: KawAIColors.softGold,
+                    ),
+                  ),
                 ),
               ],
             ),

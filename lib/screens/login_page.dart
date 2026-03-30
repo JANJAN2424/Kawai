@@ -1,7 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:kamai/services/auth_account_service.dart';
 import 'package:kamai/services/auth_session_service.dart';
+import 'package:kamai/services/app_access_service.dart';
+import 'package:kamai/screens/register_page.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -32,39 +35,66 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    final email = AuthAccountService.normalizeEmail(_emailController.text);
     setState(() => _isLoading = true);
 
     try {
-      debugPrint('Attempting login for: ${_emailController.text.trim()}'); // ✅
+      final existingAccount = await AuthAccountService.inspectEmail(email);
+      if (existingAccount.blocksMethod(AuthSignInMethod.emailPassword)) {
+        throw FirebaseAuthException(
+          code: 'account-exists-with-different-credential',
+          message: existingAccount.blockedLoginMessage(
+            AuthSignInMethod.emailPassword,
+          ),
+        );
+      }
 
-      UserCredential userCredential = await FirebaseAuth.instance
-          .signInWithEmailAndPassword(
-            email: _emailController.text.trim(),
-            password: _passwordController.text,
-          );
+      debugPrint('Attempting login for: $email');
 
-      debugPrint('Login successful! User ID: ${userCredential.user?.uid}'); // ✅
-      debugPrint('Email verified: ${userCredential.user?.emailVerified}'); // ✅
+      final userCredential = await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: _passwordController.text,
+      );
+
+      debugPrint('Login successful! User ID: ${userCredential.user?.uid}');
+      debugPrint('Email verified: ${userCredential.user?.emailVerified}');
 
       if (userCredential.user?.emailVerified == false) {
-        debugPrint('Email not verified. Signing out...'); // ✅
+        debugPrint('Email not verified. Signing out...');
         await FirebaseAuth.instance.signOut();
 
         if (!mounted) {
           return;
-        } // ✅ Fix: guard before context use
+        }
         _showEmailNotVerifiedDialog(userCredential.user);
         setState(() => _isLoading = false);
         return;
       }
 
-      debugPrint('Email verified! Navigating to home...'); // ✅
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userCredential.user!.uid)
+            .set({
+              'email': email,
+              'emailLowercase': email,
+              'authProvider': 'password',
+              'lastLoginDate': FieldValue.serverTimestamp(),
+              'lastUpdated': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      } on FirebaseException catch (error) {
+        if (error.code != 'permission-denied') {
+          rethrow;
+        }
+        debugPrint('Skipping login profile sync for ${userCredential.user!.uid}: ${error.code}');
+      }
+      await AppAccessService.ensureCurrentUserAccess(user: userCredential.user);
       if (!mounted) {
         return;
-      } // ✅ Fix: guard before context use
-      Navigator.pushReplacementNamed(context, '/home');
+      }
+      Navigator.pushReplacementNamed(context, '/dashboard');
     } on FirebaseAuthException catch (e) {
-      debugPrint('Firebase Auth Error: ${e.code} - ${e.message}'); // ✅
+      debugPrint('Firebase Auth Error: ${e.code} - ${e.message}');
 
       String errorMessage;
       switch (e.code) {
@@ -86,6 +116,11 @@ class _LoginScreenState extends State<LoginScreen> {
         case 'invalid-credential':
           errorMessage = 'Invalid email or password';
           break;
+        case 'account-exists-with-different-credential':
+          errorMessage =
+              e.message ??
+              'This email uses a different sign-in method. Use the matching login option.';
+          break;
         default:
           errorMessage = e.message ?? 'Login failed';
       }
@@ -100,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
-      debugPrint('Unexpected error during login: $e'); // ✅
+      debugPrint('Unexpected error during login: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -117,6 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showEmailNotVerifiedDialog(User? user) {
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -254,94 +290,114 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isGoogleLoading = true);
 
     try {
-      final googleUser =
-          await AuthSessionService.promptGoogleAccountSelection();
+      final googleUser = await AuthSessionService.promptGoogleAccountSelection();
 
       if (googleUser == null) {
-        debugPrint('Google sign-in cancelled by user'); // ✅
+        debugPrint('Google sign-in cancelled by user');
         setState(() => _isGoogleLoading = false);
         return;
       }
 
-      debugPrint('Google user signed in: ${googleUser.email}'); // ✅
+      final email = AuthAccountService.normalizeEmail(googleUser.email);
+      final existingAccount = await AuthAccountService.inspectEmail(email);
+      if (existingAccount.blocksMethod(AuthSignInMethod.google)) {
+        await AuthSessionService.clearGoogleAccountSelection();
+        throw FirebaseAuthException(
+          code: 'account-exists-with-different-credential',
+          message: existingAccount.blockedLoginMessage(AuthSignInMethod.google),
+        );
+      }
 
       final googleAuth = await googleUser.authentication;
-
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      final UserCredential userCredential = await FirebaseAuth.instance
-          .signInWithCredential(credential);
+      final userCredential = await FirebaseAuth.instance.signInWithCredential(
+        credential,
+      );
 
-      debugPrint(
-        'Firebase sign-in successful: ${userCredential.user?.uid}',
-      ); // ✅
-
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userCredential.user!.uid)
-          .get();
-
-      if (!userDoc.exists) {
-        await FirebaseFirestore.instance
+      try {
+        final userDoc = await FirebaseFirestore.instance
             .collection('users')
             .doc(userCredential.user!.uid)
-            .set({
-              'name': userCredential.user!.displayName ?? 'Google User',
-              'email': userCredential.user!.email ?? '',
-              'username':
-                  userCredential.user!.email?.split('@')[0].toLowerCase() ??
-                  'user',
-              'profileImageUrl': userCredential.user!.photoURL ?? '',
-              'authProvider': 'google',
-              'verified': true,
-              'isActive': true,
-              'accountStatus': 'active',
-              'createdAt': FieldValue.serverTimestamp(),
-              'lastUpdated': FieldValue.serverTimestamp(),
-              'userType': 'Person wanting to learn',
-              'languagePreference': 'Filipino Sign Language (FSL)',
-              'gender': 'Other',
-              'dateOfBirth': '',
-              'phoneNumber': '',
-              'address': '',
-              'region': 'NCR',
-              'bio': '',
-              'profileComplete': false,
-              'lessonsCompleted': 0,
-              'quizzesCompleted': 0,
-              'totalScore': 0,
-              'learningStreak': 0,
-              'lastLoginDate': FieldValue.serverTimestamp(),
-              'notificationsEnabled': true,
-              'darkModeEnabled': false,
-              'soundEnabled': true,
-              'level': 'Beginner',
-              'badges': [],
-              'achievements': [],
-            });
-        debugPrint('New Google user profile created in Firestore'); // ✅
-      } else {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(userCredential.user!.uid)
-            .update({'lastLoginDate': FieldValue.serverTimestamp()});
-        debugPrint('Existing Google user logged in'); // ✅
+            .get();
+
+        if (!userDoc.exists) {
+          final seededUserTypes = AppAccessService.seedUserTypesForEmail(email);
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(userCredential.user!.uid)
+              .set({
+                'name': userCredential.user!.displayName ?? 'Google User',
+                'email': email,
+                'emailLowercase': email,
+                'username': email.split('@')[0].toLowerCase(),
+                'profileImageUrl': userCredential.user!.photoURL ?? '',
+                'authProvider': 'google',
+                'verified': true,
+                'isActive': true,
+                'accountStatus': 'active',
+                'createdAt': FieldValue.serverTimestamp(),
+                'lastUpdated': FieldValue.serverTimestamp(),
+                'userType': seededUserTypes.first,
+                'userTypes': seededUserTypes,
+                'appRole': AppAccessService.isAdminEmail(email) ? 'admin' : 'user',
+                'roleLabel': AppAccessService.seedRoleLabelForEmail(email),
+                'languagePreference': 'Filipino Sign Language (FSL)',
+                'gender': 'Other',
+                'dateOfBirth': '',
+                'phoneNumber': '',
+                'address': '',
+                'region': 'NCR',
+                'bio': '',
+                'profileComplete': false,
+                'lessonsCompleted': 0,
+                'quizzesCompleted': 0,
+                'totalScore': 0,
+                'learningStreak': 0,
+                'lastLoginDate': FieldValue.serverTimestamp(),
+                'notificationsEnabled': true,
+                'darkModeEnabled': false,
+                'soundEnabled': true,
+                'level': 'Beginner',
+                'badges': [],
+                'achievements': [],
+              });
+        } else {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(userCredential.user!.uid)
+              .set({
+                'email': email,
+                'emailLowercase': email,
+                'authProvider': 'google',
+                'lastLoginDate': FieldValue.serverTimestamp(),
+                'lastUpdated': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
+        }
+      } on FirebaseException catch (error) {
+        if (error.code != 'permission-denied') {
+          rethrow;
+        }
+        debugPrint('Skipping Google profile sync for ${userCredential.user!.uid}: ${error.code}');
       }
+
+      await AppAccessService.ensureCurrentUserAccess(user: userCredential.user);
 
       if (!mounted) {
         return;
-      } // ✅ Fix: guard before context use
-      Navigator.pushReplacementNamed(context, '/home');
+      }
+      Navigator.pushReplacementNamed(context, '/dashboard');
     } on FirebaseAuthException catch (e) {
-      debugPrint('Firebase Auth Error: ${e.code} - ${e.message}'); // ✅
+      debugPrint('Firebase Auth Error: ${e.code} - ${e.message}');
 
       String errorMessage;
       switch (e.code) {
         case 'account-exists-with-different-credential':
           errorMessage =
+              e.message ??
               'An account already exists with this email using a different sign-in method';
           break;
         case 'invalid-credential':
@@ -370,11 +426,11 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
-      debugPrint('Unexpected error during Google sign-in: $e'); // ✅
+      debugPrint('Unexpected error during Google sign-in: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('An error occurred: $e'),
+            content: Text('An unexpected error occurred: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -387,6 +443,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
+
   Widget build(BuildContext context) {
     return Scaffold(
       body: DecoratedBox(
@@ -611,7 +668,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: 50,
                       child: ElevatedButton.icon(
                         onPressed: () {
-                          Navigator.pushNamed(context, '/register');
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const RegisterScreen(),
+                            ),
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: KawAIColors.gold,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:kamai/services/reels_moderation_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'video_player_screen.dart';
 
@@ -50,19 +51,23 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
       for (final item in result.items) {
         final url = await item.getDownloadURL();
         final meta = await item.getMetadata();
-        items.add(_VideoItem(
-          name: item.name.replaceAll('.mp4', '').replaceAll('_', ' '),
-          fileName: item.name,
-          downloadUrl: url,
-          size: meta.size ?? 0,
-          updatedAt: meta.updated,
-          ref: item,
-        ));
+        items.add(
+          _VideoItem(
+            name: item.name.replaceAll('.mp4', '').replaceAll('_', ' '),
+            fileName: item.name,
+            downloadUrl: url,
+            size: meta.size ?? 0,
+            updatedAt: meta.updated,
+            ref: item,
+          ),
+        );
       }
 
       // Sort newest first
-      items.sort((a, b) => (b.updatedAt ?? DateTime(0))
-          .compareTo(a.updatedAt ?? DateTime(0)));
+      items.sort(
+        (a, b) =>
+            (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)),
+      );
 
       setState(() {
         _videos = items;
@@ -115,7 +120,14 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
     if (confirmed != true) return;
 
     try {
+      final user = FirebaseAuth.instance.currentUser;
       await item.ref.delete();
+      if (user != null) {
+        await ReelsModerationService.deleteReelRecord(
+          ownerUid: user.uid,
+          fileName: item.fileName,
+        );
+      }
       setState(() => _videos.remove(item));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -453,8 +465,11 @@ class _VideoCard extends StatelessWidget {
                   ),
                   IconButton(
                     onPressed: onDelete,
-                    icon: Icon(Icons.delete_outline,
-                        color: Colors.red.shade300, size: 22),
+                    icon: Icon(
+                      Icons.delete_outline,
+                      color: Colors.red.shade300,
+                      size: 22,
+                    ),
                     tooltip: 'Delete',
                   ),
                 ],
