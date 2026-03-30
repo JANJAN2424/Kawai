@@ -8,6 +8,31 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kamai/models/flashcard_models.dart';
+import 'package:kamai/theme/kawai_theme.dart';
+
+const Color _brandPrimary = KawAIColors.deepTeal;
+const Color _brandSecondary = KawAIColors.oceanTeal;
+const Color _brandSuccess = KawAIColors.jade;
+const Color _brandAccent = KawAIColors.gold;
+const Color _brandAccentSoft = KawAIColors.softGold;
+const Color _brandSurface = KawAIColors.cream;
+const Color _brandSurfaceAlt = KawAIColors.mist;
+const Color _brandSurfaceMuted = KawAIColors.mint;
+const Color _brandText = KawAIColors.ink;
+const Color _brandTextMuted = KawAIColors.mutedInk;
+
+Color _leaderboardRankColor(int rank) {
+  switch (rank) {
+    case 1:
+      return _brandAccent;
+    case 2:
+      return _brandSecondary;
+    case 3:
+      return _brandSuccess;
+    default:
+      return _brandPrimary;
+  }
+}
 
 enum _FlashcardCategory { letter, number, wordPhrase }
 
@@ -493,6 +518,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       'lib/learnscreens/word&phrases/';
   static const int _countdownDurationSeconds = 5;
   static const int _quizzesPerSession = 10;
+  static const int _recentSessionRetentionDays = 3;
+  static const int _recentSessionQueryLimit = 60;
+  static const int _lobbyTopScoreDisplayLimit = 20;
+  static const int _lobbyLeaderboardQueryLimit = 50;
+  static const int _recentSessionsVisibleItems = 3;
+  static const int _topScoresVisibleItems = 5;
 
   @override
   void initState() {
@@ -510,13 +541,19 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     unawaited(_feedbackPlayer.setReleaseMode(ReleaseMode.stop));
     _lobbyLeaderboardStream = FirebaseFirestore.instance
         .collection('users')
+        .orderBy('quizCorrectCount', descending: true)
+        .limit(_lobbyLeaderboardQueryLimit)
         .snapshots();
     _recentSessionStream = FirebaseFirestore.instance
         .collection('users')
         .doc(_sessionUserId)
         .collection('quiz_sessions')
+        .where(
+          'completedAt',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(_recentSessionsCutoffDate()),
+        )
         .orderBy('completedAt', descending: true)
-        .limit(3)
+        .limit(_recentSessionQueryLimit)
         .snapshots();
   }
 
@@ -564,13 +601,13 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   Color _difficultyAccentColor(String difficulty) {
     switch (difficulty.toLowerCase()) {
       case 'easy':
-        return Colors.green;
+        return _brandSuccess;
       case 'medium':
-        return Colors.orange;
+        return _brandAccent;
       case 'hard':
-        return Colors.red;
+        return _brandSecondary;
       default:
-        return const Color(0xFF00782B);
+        return _brandPrimary;
     }
   }
 
@@ -609,10 +646,27 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     return '$monthLabel ${completedAt.day}, ${completedAt.year}';
   }
 
+  DateTime _recentSessionsCutoffDate() {
+    final now = DateTime.now();
+    return now.subtract(const Duration(days: _recentSessionRetentionDays));
+  }
+
+  double _boundedScrollableListHeight({
+    required int itemCount,
+    required int maxVisibleItems,
+    required double tileExtent,
+    double separatorExtent = 0,
+  }) {
+    final visibleCount = math.max(1, math.min(itemCount, maxVisibleItems));
+    return (visibleCount * tileExtent) +
+        (math.max(visibleCount - 1, 0) * separatorExtent);
+  }
+
   List<_QuizSessionHistoryEntry> _buildRecentSessionEntries(
     Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
   ) {
     final entries = <_QuizSessionHistoryEntry>[];
+    final cutoffDate = _recentSessionsCutoffDate();
 
     for (final doc in docs) {
       final data = doc.data();
@@ -641,6 +695,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             data['completedAt'] ?? data['updatedAt'],
           ) ??
           DateTime.now();
+      if (completedAt.isBefore(cutoffDate)) {
+        continue;
+      }
 
       entries.add(
         _QuizSessionHistoryEntry(
@@ -657,7 +714,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     }
 
     entries.sort((left, right) => right.completedAt.compareTo(left.completedAt));
-    return entries.take(3).toList();
+    return entries;
   }
 
   Future<void> _saveSessionHistoryRecord() async {
@@ -782,7 +839,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       return rightTime.compareTo(leftTime);
     });
 
-    return entries.take(5).toList();
+    return entries.take(_lobbyTopScoreDisplayLimit).toList();
   }
 
   void _startQuizFromLobby() {
@@ -795,24 +852,20 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     required bool isLast,
   }) {
     final isCurrentUser = entry.userId == _sessionUserId;
-    final rankColor = rank == 1
-        ? Colors.amber.shade700
-        : rank == 2
-        ? Colors.blueGrey
-        : rank == 3
-        ? Colors.deepOrange
-        : const Color(0xFF00782B);
+    final rankColor = _leaderboardRankColor(rank);
 
     return Container(
       margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isCurrentUser
-            ? const Color(0xFF00782B).withOpacity(0.08)
-            : Colors.grey.shade50,
+            ? _brandPrimary.withOpacity(0.08)
+            : _brandSurfaceAlt.withOpacity(0.92),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isCurrentUser ? const Color(0xFF00782B) : Colors.grey.shade200,
+          color: isCurrentUser
+              ? _brandPrimary
+              : _brandAccentSoft.withOpacity(0.7),
         ),
       ),
       child: Row(
@@ -866,7 +919,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Colors.black87,
+                          color: _brandText,
                         ),
                       ),
                     ),
@@ -877,10 +930,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF00782B).withOpacity(0.1),
+                          color: _brandSurfaceMuted.withOpacity(0.72),
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: const Color(0xFF00782B).withOpacity(0.2),
+                            color: _brandPrimary.withOpacity(0.2),
                           ),
                         ),
                         child: const Text(
@@ -888,7 +941,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF00782B),
+                            color: _brandPrimary,
                           ),
                         ),
                       ),
@@ -897,7 +950,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                 const SizedBox(height: 4),
                 Text(
                   '${entry.correctCount} correct out of ${entry.attemptCount}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                  style: const TextStyle(fontSize: 12, color: _brandTextMuted),
                 ),
               ],
             ),
@@ -911,12 +964,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF00782B),
+                  color: _brandPrimary,
                 ),
               ),
               Text(
                 'accuracy',
-                style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                style: const TextStyle(fontSize: 11, color: _brandTextMuted),
               ),
             ],
           ),
@@ -932,15 +985,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.lightbulb_outline, size: 18, color: Colors.amber.shade700),
+          const Icon(Icons.lightbulb_outline, size: 18, color: _brandAccent),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 13,
                 height: 1.35,
-                color: Colors.grey[800],
+                color: _brandTextMuted,
               ),
             ),
           ),
@@ -953,9 +1006,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.94),
+        color: _brandSurface.withOpacity(0.96),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -965,7 +1018,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: Colors.black87,
+              color: _brandText,
             ),
           ),
           const SizedBox(height: 10),
@@ -983,8 +1036,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            const Color(0xFF00782B).withOpacity(0.95),
-            const Color(0xFF0B8A36),
+            _brandPrimary.withOpacity(0.96),
+            _brandSecondary,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -992,7 +1045,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF00782B).withOpacity(0.18),
+            color: _brandPrimary.withOpacity(0.18),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
@@ -1023,7 +1076,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _badgeWidget('Live Scores', Colors.white),
+              _badgeWidget('Live Scores', _brandAccentSoft),
             ],
           ),
         ],
@@ -1044,9 +1097,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _brandSurface,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.06),
@@ -1064,12 +1117,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00782B).withOpacity(0.1),
+                      color: _brandAccentSoft.withOpacity(0.22),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.emoji_events_rounded,
-                      color: Color(0xFF00782B),
+                      color: _brandAccent,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1082,15 +1135,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: _brandText,
                           ),
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'The best players in this quiz space.',
+                          'Top 20 players, updated live.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.black54,
+                            color: _brandTextMuted,
                           ),
                         ),
                       ],
@@ -1103,7 +1156,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFF00782B),
+                          _brandPrimary,
                         ),
                       ),
                     ),
@@ -1115,16 +1168,13 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
+                    color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
                   ),
                   child: Text(
                     'The leaderboard could not be loaded right now.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.grey[700],
-                    ),
+                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
                   ),
                 )
               else if (leaderboardEntries.isEmpty)
@@ -1132,30 +1182,43 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
+                    color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
                   ),
                   child: Text(
                     isLoading
                         ? 'Loading leaderboard...'
                         : 'No leaderboard data yet. Start a quiz to create the first score.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.grey[700],
-                    ),
+                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
                   ),
                 )
               else
-                Column(
-                  children: [
-                    for (final entry in leaderboardEntries.asMap().entries)
-                      _buildLobbyLeaderboardTile(
-                        rank: entry.key + 1,
-                        entry: entry.value,
-                        isLast: entry.key == leaderboardEntries.length - 1,
-                      ),
-                  ],
+                SizedBox(
+                  height: _boundedScrollableListHeight(
+                    itemCount: leaderboardEntries.length,
+                    maxVisibleItems: _topScoresVisibleItems,
+                    tileExtent: 76,
+                    separatorExtent: 10,
+                  ),
+                  child: Scrollbar(
+                    thumbVisibility:
+                        leaderboardEntries.length > _topScoresVisibleItems,
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      itemCount: leaderboardEntries.length,
+                      physics: const ClampingScrollPhysics(),
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final entry = leaderboardEntries[index];
+                        return _buildLobbyLeaderboardTile(
+                          rank: index + 1,
+                          entry: entry,
+                          isLast: index == leaderboardEntries.length - 1,
+                        );
+                      },
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -1229,15 +1292,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: Colors.black87,
+                          color: _brandText,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         _formatHistoryDate(entry.completedAt),
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 12,
-                          color: Colors.grey[700],
+                          color: _brandTextMuted,
                         ),
                       ),
                     ],
@@ -1277,7 +1340,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                      color: _brandText,
                     ),
                   ),
                 ),
@@ -1297,7 +1360,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
               child: LinearProgressIndicator(
                 value: accuracy,
                 minHeight: 8,
-                backgroundColor: Colors.white,
+                backgroundColor: _brandSurface,
                 valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
@@ -1317,10 +1380,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                 const Spacer(),
                 Text(
                   'Avg ${entry.averageResponseSeconds.toStringAsFixed(1)}s',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[700],
-                  ),
+                  style: const TextStyle(fontSize: 12, color: _brandTextMuted),
                 ),
               ],
             ),
@@ -1343,9 +1403,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _brandSurface,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.06),
@@ -1363,12 +1423,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00782B).withOpacity(0.1),
+                      color: _brandSurfaceMuted.withOpacity(0.72),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.auto_graph_rounded,
-                      color: Color(0xFF00782B),
+                      color: _brandPrimary,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1381,15 +1441,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: _brandText,
                           ),
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'Tap a record to reopen its full summary.',
+                          'Sessions from the last 3 days.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.black54,
+                            color: _brandTextMuted,
                           ),
                         ),
                       ],
@@ -1402,7 +1462,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFF00782B),
+                          _brandPrimary,
                         ),
                       ),
                     ),
@@ -1414,16 +1474,13 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
+                    color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
                   ),
                   child: Text(
                     'Your quiz history could not be loaded right now.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.grey[700],
-                    ),
+                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
                   ),
                 )
               else if (recentSessions.isEmpty)
@@ -1431,29 +1488,42 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
+                    color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
                   ),
                   child: Text(
                     isLoading
                         ? 'Loading recent sessions...'
-                        : 'Finish a quiz to see your progress history here.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.grey[700],
-                    ),
+                        : 'Finish a quiz to see your progress from the last $_recentSessionRetentionDays days.',
+                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
                   ),
                 )
               else
-                Column(
-                  children: [
-                    for (final entry in recentSessions.asMap().entries)
-                      _buildRecentSessionTile(
-                        entry.value,
-                        isLast: entry.key == recentSessions.length - 1,
-                      ),
-                  ],
+                SizedBox(
+                  height: _boundedScrollableListHeight(
+                    itemCount: recentSessions.length,
+                    maxVisibleItems: _recentSessionsVisibleItems,
+                    tileExtent: 164,
+                    separatorExtent: 10,
+                  ),
+                  child: Scrollbar(
+                    thumbVisibility:
+                        recentSessions.length > _recentSessionsVisibleItems,
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      itemCount: recentSessions.length,
+                      physics: const ClampingScrollPhysics(),
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final entry = recentSessions[index];
+                        return _buildRecentSessionTile(
+                          entry,
+                          isLast: index == recentSessions.length - 1,
+                        );
+                      },
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -1466,13 +1536,18 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quiz Lobby'),
-        backgroundColor: const Color(0xFF00782B),
+        titleTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+        ),
+        backgroundColor: _brandPrimary,
         elevation: 0,
       ),
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFFF4FBF6), Colors.white],
+            colors: [_brandSurfaceAlt, _brandSurface],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -1495,8 +1570,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00782B),
-                      foregroundColor: Colors.white,
+                      backgroundColor: _brandAccent,
+                      foregroundColor: _brandPrimary,
                       minimumSize: const Size.fromHeight(52),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -2159,11 +2234,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Loading Quizzes...'),
-          backgroundColor: const Color(0xFF00782B),
+          backgroundColor: _brandPrimary,
         ),
+        backgroundColor: _brandSurfaceAlt,
         body: const Center(
           child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00782B)),
+            valueColor: AlwaysStoppedAnimation<Color>(_brandPrimary),
           ),
         ),
       );
@@ -2173,10 +2249,14 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('No Quizzes Available'),
-          backgroundColor: const Color(0xFF00782B),
+          backgroundColor: _brandPrimary,
         ),
+        backgroundColor: _brandSurfaceAlt,
         body: const Center(
-          child: Text('Failed to generate quizzes. Please try again.'),
+          child: Text(
+            'Failed to generate quizzes. Please try again.',
+            style: TextStyle(color: _brandText),
+          ),
         ),
       );
     }
@@ -2189,15 +2269,19 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           final shouldExit = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
+              backgroundColor: _brandSurface,
+              surfaceTintColor: Colors.transparent,
               title: const Text('Exit Session?'),
               content: const Text('Your progress will be lost.'),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
+                  style: TextButton.styleFrom(foregroundColor: _brandPrimary),
                   child: const Text('Continue'),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
+                  style: TextButton.styleFrom(foregroundColor: _brandAccent),
                   child: const Text('Exit'),
                 ),
               ],
@@ -2208,9 +2292,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         return true;
       },
       child: Scaffold(
+        backgroundColor: _brandSurfaceAlt,
         appBar: AppBar(
           title: const Text('Sign Language Quiz'),
-          backgroundColor: const Color(0xFF00782B),
+          backgroundColor: _brandPrimary,
           elevation: 0,
         ),
         body: SingleChildScrollView(
@@ -2226,9 +2311,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
+                    color: _brandSurfaceMuted.withOpacity(0.55),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.blue.withOpacity(0.5)),
+                    border: Border.all(color: _brandAccentSoft.withOpacity(0.9)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -2241,7 +2326,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
-                            color: Colors.black87,
+                            color: _brandText,
                           ),
                         ),
                       ),
@@ -2250,10 +2335,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: _brandSurface,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: Colors.grey[300] ?? Colors.grey,
+                            color: _brandAccentSoft.withOpacity(0.8),
                           ),
                         ),
                         child: SizedBox(
@@ -2285,8 +2370,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     child: ElevatedButton.icon(
                       onPressed: _nextQuiz,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00782B),
-                        foregroundColor: Colors.white,
+                        backgroundColor: _brandAccent,
+                        foregroundColor: _brandPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -2311,7 +2396,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   'Choose the correct answer',
                   style: Theme.of(
                     context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: _brandText,
+                      ),
                 ),
                 const SizedBox(height: 16),
                 ...List.generate(
@@ -2332,8 +2420,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _skipQuestion,
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFB0B8C1)),
-                        foregroundColor: Colors.black87,
+                        side: BorderSide(color: _brandPrimary.withOpacity(0.22)),
+                        foregroundColor: _brandPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -2363,7 +2451,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   Widget _buildFallbackText(String description) {
     return Text(
       description,
-      style: const TextStyle(fontSize: 14, height: 1.6, color: Colors.black87),
+      style: const TextStyle(fontSize: 14, height: 1.6, color: _brandText),
     );
   }
 
@@ -2378,8 +2466,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _brandSurface,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -2396,7 +2485,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: Colors.black87,
+              color: _brandText,
             ),
           ),
           const SizedBox(height: 12),
@@ -2405,8 +2494,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             child: LinearProgressIndicator(
               minHeight: 9,
               value: progress,
-              backgroundColor: const Color(0xFF00782B).withOpacity(0.10),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF00782B)),
+              backgroundColor: _brandSurfaceMuted.withOpacity(0.85),
+              valueColor: const AlwaysStoppedAnimation<Color>(_brandPrimary),
             ),
           ),
         ],
@@ -2424,14 +2513,14 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF0E9A43), Color(0xFF00782B)],
+          colors: [_brandSecondary, _brandPrimary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF00782B).withOpacity(0.18),
+            color: _brandPrimary.withOpacity(0.18),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
@@ -2500,10 +2589,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   Widget _buildAnswerRevealCard(_FlashcardQuiz currentQuiz) {
     final isCorrect = _selectedAnswer == currentQuiz.correctWord;
     final backgroundColor = isCorrect
-        ? Colors.blue.withOpacity(0.10)
+        ? _brandSuccess.withOpacity(0.12)
         : Colors.red.withOpacity(0.10);
-    final borderColor = isCorrect ? Colors.blue : Colors.red;
-    final titleColor = isCorrect ? Colors.blue[700] : Colors.red[700];
+    final borderColor = isCorrect ? _brandSuccess : Colors.red;
+    final titleColor = isCorrect ? _brandSuccess : Colors.red[700];
 
     return Container(
       width: double.infinity,
@@ -2540,7 +2629,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Colors.black87,
+              color: _brandText,
             ),
           ),
           const SizedBox(height: 6),
@@ -2565,24 +2654,24 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     required bool showResult,
     required VoidCallback onTap,
   }) {
-    Color backgroundColor = Colors.grey[100] ?? Colors.grey;
-    Color borderColor = Colors.grey[300] ?? Colors.grey;
-    Color textColor = Colors.black87;
+    Color backgroundColor = _brandSurface;
+    Color borderColor = _brandAccentSoft.withOpacity(0.8);
+    Color textColor = _brandText;
 
     if (showResult) {
       if (isCorrect) {
-        backgroundColor = Colors.blue.withOpacity(0.14);
-        borderColor = Colors.blue;
-        textColor = Colors.blue[800] ?? Colors.blue;
+        backgroundColor = _brandSuccess.withOpacity(0.14);
+        borderColor = _brandSuccess;
+        textColor = _brandSuccess;
       } else if (isSelected) {
         backgroundColor = Colors.red.withOpacity(0.2);
         borderColor = Colors.red;
         textColor = Colors.red[800] ?? Colors.red;
       }
     } else if (isSelected) {
-      backgroundColor = Colors.blueGrey.withOpacity(0.12);
-      borderColor = Colors.blueGrey.shade300;
-      textColor = Colors.blueGrey.shade700;
+      backgroundColor = _brandSurfaceMuted.withOpacity(0.72);
+      borderColor = _brandPrimary.withOpacity(0.5);
+      textColor = _brandPrimary;
     }
 
     return Padding(
@@ -2633,7 +2722,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   ),
                 ),
                 if (showResult && isCorrect)
-                  const Icon(Icons.check_circle, color: Colors.green, size: 24),
+                  const Icon(Icons.check_circle, color: _brandSuccess, size: 24),
                 if (showResult && isSelected && !isCorrect)
                   const Icon(Icons.cancel, color: Colors.red, size: 24),
               ],
@@ -2670,17 +2759,22 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       context: context,
       barrierDismissible: true,
       builder: (ctx) => AlertDialog(
+          backgroundColor: _brandSurface,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          title: const Text('Choose Difficulty'),
+          title: const Text(
+            'Choose Difficulty',
+            style: TextStyle(color: _brandText),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 'Pick a level to start the quiz.',
-                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                style: const TextStyle(fontSize: 13, color: _brandTextMuted),
               ),
               const SizedBox(height: 16),
               _difficultyButton('Easy', 'easy', ctx),
@@ -2706,20 +2800,20 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       },
       style: ElevatedButton.styleFrom(
         backgroundColor: isSelected
-            ? const Color(0xFF00782B)
-            : Colors.grey.shade200,
-        foregroundColor: isSelected ? Colors.white : Colors.black87,
+            ? _brandPrimary
+            : _brandSurfaceAlt,
+        foregroundColor: isSelected ? Colors.white : _brandText,
         elevation: isSelected ? 3 : 0,
         minimumSize: const Size.fromHeight(48),
         side: BorderSide(
-          color: isSelected ? const Color(0xFF00782B) : Colors.grey.shade400,
+          color: isSelected ? _brandPrimary : _brandAccentSoft.withOpacity(0.8),
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       child: Text(
         title,
         style: TextStyle(
-          color: isSelected ? Colors.white : Colors.black87,
+          color: isSelected ? Colors.white : _brandText,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -3144,7 +3238,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: Colors.black87,
+                    color: _brandText,
                   ),
                 ),
               ),
@@ -3168,7 +3262,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: Colors.grey[700],
+              color: _brandTextMuted,
             ),
           ),
           const SizedBox(height: 10),
@@ -3179,7 +3273,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   : 'Answer a few questions to see category insights here.',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+              style: const TextStyle(fontSize: 12, color: _brandTextMuted),
             )
           else
             Wrap(
@@ -3234,24 +3328,20 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
     required bool isLast,
   }) {
     final isCurrentUser = entry.userId == widget.sessionUserId;
-    final rankColor = rank == 1
-        ? Colors.amber.shade700
-        : rank == 2
-        ? Colors.blueGrey
-        : rank == 3
-        ? Colors.deepOrange
-        : const Color(0xFF00782B);
+    final rankColor = _leaderboardRankColor(rank);
 
     return Container(
       margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isCurrentUser
-            ? const Color(0xFF00782B).withOpacity(0.08)
-            : Colors.white.withOpacity(0.9),
+            ? _brandPrimary.withOpacity(0.08)
+            : _brandSurface.withOpacity(0.9),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isCurrentUser ? const Color(0xFF00782B) : Colors.grey.shade300,
+          color: isCurrentUser
+              ? _brandPrimary
+              : _brandAccentSoft.withOpacity(0.8),
         ),
       ),
       child: Row(
@@ -3305,7 +3395,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Colors.black87,
+                          color: _brandText,
                         ),
                       ),
                     ),
@@ -3316,10 +3406,10 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF00782B).withOpacity(0.1),
+                          color: _brandSurfaceMuted.withOpacity(0.72),
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: const Color(0xFF00782B).withOpacity(0.2),
+                            color: _brandPrimary.withOpacity(0.2),
                           ),
                         ),
                         child: const Text(
@@ -3327,7 +3417,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF00782B),
+                            color: _brandPrimary,
                           ),
                         ),
                       ),
@@ -3336,7 +3426,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                 const SizedBox(height: 4),
                 Text(
                   '${entry.correctCount} correct out of ${entry.attemptCount}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                  style: const TextStyle(fontSize: 12, color: _brandTextMuted),
                 ),
               ],
             ),
@@ -3350,12 +3440,12 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF00782B),
+                  color: _brandPrimary,
                 ),
               ),
               Text(
                 'accuracy',
-                style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                style: const TextStyle(fontSize: 11, color: _brandTextMuted),
               ),
             ],
           ),
@@ -3375,9 +3465,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _brandSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -3391,14 +3481,14 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.auto_graph_rounded, color: const Color(0xFF00782B)),
+              const Icon(Icons.auto_graph_rounded, color: _brandPrimary),
               const SizedBox(width: 8),
               const Text(
                 'Progress Preview',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                  color: _brandText,
                 ),
               ),
               const Spacer(),
@@ -3409,7 +3499,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      Color(0xFF00782B),
+                      _brandPrimary,
                     ),
                   ),
                 ),
@@ -3418,7 +3508,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
           const SizedBox(height: 6),
           Text(
             'Live insights from this session. Refreshes automatically as results are saved.',
-            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+            style: const TextStyle(fontSize: 12, color: _brandTextMuted),
           ),
           const SizedBox(height: 14),
           ClipRRect(
@@ -3426,9 +3516,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
             child: LinearProgressIndicator(
               value: data.accuracy.clamp(0.0, 1.0),
               minHeight: 10,
-              backgroundColor: Colors.grey.shade300,
+              backgroundColor: _brandSurfaceMuted.withOpacity(0.85),
               valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFF00782B),
+                _brandPrimary,
               ),
             ),
           ),
@@ -3441,15 +3531,15 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: Colors.black87,
+                  color: _brandText,
                 ),
               ),
               Text(
                 '${data.totalAttempts} attempts',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Colors.grey[600],
+                  color: _brandTextMuted,
                 ),
               ),
             ],
@@ -3472,7 +3562,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                     width: tileWidth,
                     child: _buildAreaPreviewTile(
                       categoryItems.first,
-                      Colors.green,
+                      _brandSuccess,
                       Icons.text_fields_rounded,
                     ),
                   ),
@@ -3480,7 +3570,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                     width: tileWidth,
                     child: _buildAreaPreviewTile(
                       categoryItems[1],
-                      Colors.blue,
+                      _brandPrimary,
                       Icons.format_list_numbered_rounded,
                     ),
                   ),
@@ -3488,7 +3578,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                     width: tileWidth,
                     child: _buildAreaPreviewTile(
                       categoryItems[2],
-                      Colors.purple,
+                      _brandAccent,
                       Icons.chat_bubble_outline_rounded,
                     ),
                   ),
@@ -3499,14 +3589,14 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Icon(Icons.flag_rounded, size: 20, color: Colors.amber.shade700),
+              const Icon(Icons.flag_rounded, size: 20, color: _brandAccent),
               const SizedBox(width: 8),
               const Text(
                 'Needs Practice',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                  color: _brandText,
                 ),
               ),
             ],
@@ -3517,13 +3607,13 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Colors.grey.shade50,
+                color: _brandSurfaceAlt,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
+                border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
               ),
               child: Text(
                 'No recurring misses yet. Keep practicing to unlock specific tips.',
-                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                style: const TextStyle(fontSize: 13, color: _brandTextMuted),
               ),
             )
           else
@@ -3541,7 +3631,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           data.letters,
                           groupedWeakItems['Letters'] ??
                               const <_ProgressFocusItem>[],
-                          Colors.green,
+                          _brandSuccess,
                           Icons.text_fields_rounded,
                         ),
                         const SizedBox(height: 10),
@@ -3549,7 +3639,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           data.numbers,
                           groupedWeakItems['Numbers'] ??
                               const <_ProgressFocusItem>[],
-                          Colors.blue,
+                          _brandPrimary,
                           Icons.format_list_numbered_rounded,
                         ),
                         const SizedBox(height: 10),
@@ -3557,7 +3647,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           data.wordPhrases,
                           groupedWeakItems['Words & Phrases'] ??
                               const <_ProgressFocusItem>[],
-                          Colors.purple,
+                          _brandAccent,
                           Icons.chat_bubble_outline_rounded,
                         ),
                       ],
@@ -3616,7 +3706,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: Colors.black87,
+                    color: _brandText,
                   ),
                 ),
               ),
@@ -3641,7 +3731,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                 : 'Practice this area to build a trend',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+            style: const TextStyle(fontSize: 12, color: _brandTextMuted),
           ),
           const SizedBox(height: 10),
           ClipRRect(
@@ -3649,7 +3739,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
             child: LinearProgressIndicator(
               value: hasData ? accuracy : 0.0,
               minHeight: 8,
-              backgroundColor: Colors.white,
+              backgroundColor: _brandSurface,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
@@ -3687,15 +3777,15 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.lightbulb_outline, size: 18, color: Colors.amber.shade700),
+          const Icon(Icons.lightbulb_outline, size: 18, color: _brandAccent),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 13,
                 height: 1.35,
-                color: Colors.grey[800],
+                color: _brandTextMuted,
               ),
             ),
           ),
@@ -3753,13 +3843,13 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quiz Summary'),
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: _brandPrimary,
         elevation: 0,
       ),
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFFF4FBF6), Colors.white],
+            colors: [_brandSurfaceAlt, _brandSurface],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -3775,8 +3865,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        const Color(0xFF00782B).withOpacity(0.95),
-                        const Color(0xFF0B8A36),
+                        _brandPrimary.withOpacity(0.96),
+                        _brandSecondary,
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -3784,7 +3874,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF00782B).withOpacity(0.18),
+                        color: _brandPrimary.withOpacity(0.18),
                         blurRadius: 18,
                         offset: const Offset(0, 10),
                       ),
@@ -3865,9 +3955,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: _brandSurface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.04),
@@ -3884,7 +3974,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: _brandText,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -3895,27 +3985,27 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           _buildStatTile(
                             'Answered',
                             '${widget.totalAttempts}/${widget.totalQuestions}',
-                            Colors.blue,
+                            _brandSecondary,
                           ),
                           _buildStatTile(
                             'Correct',
                             '${widget.correctCount}',
-                            Colors.green,
+                            _brandSuccess,
                           ),
                           _buildStatTile('Missed', '$missedCount', Colors.red),
                           _buildStatTile(
                             'Accuracy',
                             '$accuracy%',
-                            Colors.purple,
+                            _brandAccent,
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'Level: ${widget.difficulty.toUpperCase()}',
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 13,
-                          color: Colors.grey[700],
+                          color: _brandTextMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -3938,9 +4028,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                     return Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: _brandSurface,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: Colors.grey.shade200),
+                        border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.04),
@@ -3956,7 +4046,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                             children: [
                               Icon(
                                 Icons.emoji_events,
-                                color: Colors.amber.shade700,
+                                color: _brandAccent,
                               ),
                               const SizedBox(width: 8),
                               const Text(
@@ -3964,7 +4054,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
+                                  color: _brandText,
                                 ),
                               ),
                               const Spacer(),
@@ -3975,7 +4065,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                     valueColor: AlwaysStoppedAnimation<Color>(
-                                      Color(0xFF00782B),
+                                      _brandPrimary,
                                     ),
                                   ),
                                 ),
@@ -3984,9 +4074,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           const SizedBox(height: 6),
                           Text(
                             'Updated instantly from registered Firebase users who finish this quiz.',
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 12,
-                              color: Colors.grey[600],
+                              color: _brandTextMuted,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -3995,15 +4085,17 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade50,
+                                color: _brandSurfaceAlt,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade200),
+                                border: Border.all(
+                                  color: _brandAccentSoft.withOpacity(0.6),
+                                ),
                               ),
                               child: Text(
                                 'The leaderboard could not be loaded right now.',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 13,
-                                  color: Colors.grey[700],
+                                  color: _brandTextMuted,
                                 ),
                               ),
                             )
@@ -4012,17 +4104,19 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade50,
+                                color: _brandSurfaceAlt,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade200),
+                                border: Border.all(
+                                  color: _brandAccentSoft.withOpacity(0.6),
+                                ),
                               ),
                               child: Text(
                                 isLoading
                                     ? 'Loading leaderboard...'
                                     : 'No leaderboard data yet. Complete a quiz to appear here.',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 13,
-                                  color: Colors.grey[700],
+                                  color: _brandTextMuted,
                                 ),
                               ),
                             )
@@ -4051,8 +4145,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                       child: ElevatedButton(
                         onPressed: _restartQuiz,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00782B),
-                          foregroundColor: Colors.white,
+                          backgroundColor: _brandAccent,
+                          foregroundColor: _brandPrimary,
                           minimumSize: const Size.fromHeight(50),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -4071,8 +4165,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                           Navigator.of(context).maybePop();
                         },
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF00782B),
-                          side: const BorderSide(color: Color(0xFF00782B)),
+                          foregroundColor: _brandPrimary,
+                          side: const BorderSide(color: _brandPrimary),
                           minimumSize: const Size.fromHeight(50),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),

@@ -4,10 +4,16 @@ import 'package:kamai/data/app_knowledge_base.dart';
 class AboutDevelopersPage extends StatelessWidget {
   const AboutDevelopersPage({super.key});
 
-  static const Color _brandGreen = Color(0xFF00782B);
-  static const Color _deepGreen = Color(0xFF0E5E28);
-  static const Color _mint = Color(0xFFDCF5E4);
-  static const Color _pageTint = Color(0xFFF4FBF6);
+  // Color Palette extracted from KawAI Dashboard
+  static const Color _darkTeal = Color(0xFF2B5D6B);      // Top header
+  // ignore: unused_field
+  static const Color _brandGold = Color(0xFFD4A850);     // Gold accent (greeting)
+  static const Color _creamBeige = Color(0xFFF5F2ED);    // Card background
+  // ignore: unused_field
+  static const Color _darkTealButton = Color(0xFF3D6B7A); // Button color
+  static const Color _lightMint = Color(0xFFD8E8E5);     // Light mint background
+  static const Color _darkGreen = Color(0xFF1F5047);     // Dark green accent
+  static const Color _pageBg = Color(0xFFF8F7F5);        // Page background
 
   int get _uniqueRoleCount => AppKnowledgeBase.developers
       .expand((developer) => developer.roles)
@@ -17,17 +23,18 @@ class AboutDevelopersPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _pageTint,
+      backgroundColor: _pageBg,
       body: Stack(
         children: [
+          // Gradient background
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0xFFE9F7EE),
-                    Colors.white,
-                    const Color(0xFFF7FCF8),
+                    _lightMint.withOpacity(0.3),
+                    _creamBeige,
+                    _pageBg,
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -35,19 +42,24 @@ class AboutDevelopersPage extends StatelessWidget {
               ),
             ),
           ),
+          // Decorative glow orbs
           Positioned(
             top: 110,
             right: -54,
-            child: _GlowOrb(size: 180, color: _brandGreen.withOpacity(0.12)),
+            child: _GlowOrb(
+              size: 180,
+              color: _darkTeal.withOpacity(0.08),
+            ),
           ),
           Positioned(
             top: 360,
             left: -42,
             child: _GlowOrb(
               size: 128,
-              color: const Color(0xFF8EE0A7).withOpacity(0.18),
+              color: _lightMint.withOpacity(0.15),
             ),
           ),
+          // Main content
           SafeArea(
             child: Column(
               children: [
@@ -99,11 +111,11 @@ class AboutDevelopersPage extends StatelessWidget {
 
   Color _accentColorForIndex(int index) {
     const palette = <Color>[
-      Color(0xFF0A7D34),
-      Color(0xFF1B8D57),
-      Color(0xFF0E6B8E),
-      Color(0xFFB37417),
-      Color(0xFF6C49A8),
+      Color(0xFF2B5D6B), // Dark teal
+      Color(0xFF3D6B7A), // Medium teal
+      Color(0xFF1F5047), // Dark green
+      Color(0xFFD4A850), // Gold
+      Color(0xFF5A6B7D), // Slate blue
     ];
 
     return palette[index % palette.length];
@@ -111,12 +123,14 @@ class AboutDevelopersPage extends StatelessWidget {
 }
 
 class _TopBar extends StatelessWidget {
+  const _TopBar();
+
   @override
   Widget build(BuildContext context) {
     return Container(
       height: 84,
       decoration: const BoxDecoration(
-        color: AboutDevelopersPage._brandGreen,
+        color: AboutDevelopersPage._darkTeal,
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(32),
           bottomRight: Radius.circular(32),
@@ -161,7 +175,10 @@ class _TopBar extends StatelessWidget {
 }
 
 class _HeroSection extends StatelessWidget {
-  const _HeroSection({required this.developerCount, required this.roleCount});
+  const _HeroSection({
+    required this.developerCount,
+    required this.roleCount,
+  });
 
   final int developerCount;
   final int roleCount;
@@ -173,8 +190,8 @@ class _HeroSection extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [
-            AboutDevelopersPage._deepGreen,
-            AboutDevelopersPage._brandGreen,
+            AboutDevelopersPage._darkGreen,
+            AboutDevelopersPage._darkTeal,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -182,7 +199,7 @@ class _HeroSection extends StatelessWidget {
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: AboutDevelopersPage._brandGreen.withOpacity(0.24),
+            color: AboutDevelopersPage._darkTeal.withOpacity(0.24),
             blurRadius: 24,
             offset: const Offset(0, 14),
           ),
@@ -233,12 +250,15 @@ class _HeroSection extends StatelessWidget {
               Expanded(
                 child: _MetricPill(
                   value: '$developerCount',
-                  label: 'Developers',
+                  label: 'Members on the Team',
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _MetricPill(value: '$roleCount', label: 'Role Areas'),
+                child: _MetricPill(
+                  value: '$roleCount',
+                  label: 'Role Areas',
+                ),
               ),
             ],
           ),
@@ -260,7 +280,10 @@ class _HeroSection extends StatelessWidget {
 }
 
 class _MetricPill extends StatelessWidget {
-  const _MetricPill({required this.value, required this.label});
+  const _MetricPill({
+    required this.value,
+    required this.label,
+  });
 
   final String value;
   final String label;
@@ -326,7 +349,10 @@ class _HeroTag extends StatelessWidget {
 }
 
 class _DeveloperCard extends StatelessWidget {
-  const _DeveloperCard({required this.developer, required this.accentColor});
+  const _DeveloperCard({
+    required this.developer,
+    required this.accentColor,
+  });
 
   final DeveloperProfile developer;
   final Color accentColor;
@@ -345,7 +371,7 @@ class _DeveloperCard extends StatelessWidget {
       return 'KA';
     }
     return parts.first
-        .substring(0, parts.first.length.clamp(0, 2))
+        .substring(0, (parts.first.length).clamp(0, 2))
         .toUpperCase();
   }
 
@@ -354,9 +380,11 @@ class _DeveloperCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.94),
+        color: AboutDevelopersPage._creamBeige.withOpacity(0.96),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFDDEEE2)),
+        border: Border.all(
+          color: AboutDevelopersPage._lightMint.withOpacity(0.5),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -391,7 +419,7 @@ class _DeveloperCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        'Developer Profile',
+                        'Member Profile',
                         style: TextStyle(
                           color: accentColor,
                           fontSize: 10,
@@ -404,7 +432,7 @@ class _DeveloperCard extends StatelessWidget {
                     Text(
                       developer.name,
                       style: const TextStyle(
-                        color: Color(0xFF133623),
+                        color: Color(0xFF1F3B35),
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
                         height: 1.08,
@@ -424,7 +452,7 @@ class _DeveloperCard extends StatelessWidget {
                           child: Text(
                             developer.email,
                             style: const TextStyle(
-                              color: Color(0xFF486255),
+                              color: Color(0xFF5A7366),
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               height: 1.4,
@@ -443,7 +471,7 @@ class _DeveloperCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AboutDevelopersPage._mint.withOpacity(0.62),
+              color: AboutDevelopersPage._lightMint.withOpacity(0.5),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Column(
@@ -452,7 +480,7 @@ class _DeveloperCard extends StatelessWidget {
                 const Text(
                   'Role Focus',
                   style: TextStyle(
-                    color: Color(0xFF0E5E28),
+                    color: AboutDevelopersPage._darkGreen,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
@@ -516,7 +544,7 @@ class _DeveloperAvatar extends StatelessWidget {
         gradient: LinearGradient(
           colors: [
             accentColor.withOpacity(0.92),
-            AboutDevelopersPage._brandGreen,
+            AboutDevelopersPage._darkTeal,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -528,7 +556,7 @@ class _DeveloperAvatar extends StatelessWidget {
         child: Image.asset(
           developer.imagePath,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) {
+          errorBuilder: (context, error, stackTrace) {
             return Container(
               color: accentColor,
               alignment: Alignment.center,
@@ -549,7 +577,10 @@ class _DeveloperAvatar extends StatelessWidget {
 }
 
 class _GlowOrb extends StatelessWidget {
-  const _GlowOrb({required this.size, required this.color});
+  const _GlowOrb({
+    required this.size,
+    required this.color,
+  });
 
   final double size;
   final Color color;
@@ -559,7 +590,10 @@ class _GlowOrb extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+      ),
     );
   }
 }

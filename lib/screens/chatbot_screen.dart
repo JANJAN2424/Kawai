@@ -4,6 +4,7 @@ import 'package:kamai/models/chat_message.dart';
 import 'package:kamai/models/chat_session_summary.dart';
 import 'package:kamai/services/firebase_service.dart';
 import 'package:kamai/services/gemini_chat_service.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 
 enum _ChatHistoryActionType { newChat, select, delete }
 
@@ -22,8 +23,6 @@ class ChatbotScreen extends StatefulWidget {
 }
 
 class _ChatbotScreenState extends State<ChatbotScreen> {
-  static const Color _brandGreen = Color(0xFF00782B);
-
   final GeminiChatService _chatService = GeminiChatService();
   final FirebaseService _firebaseService = FirebaseService();
   final TextEditingController _messageController = TextEditingController();
@@ -494,7 +493,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3FAF5),
+      backgroundColor: KawAIColors.mist,
       body: Stack(
         children: [
           Positioned.fill(
@@ -502,9 +501,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0xFFEAF7EE),
-                    Colors.white,
-                    const Color(0xFFF5FBF7),
+                    KawAIColors.mint.withOpacity(0.45),
+                    KawAIColors.mist,
+                    KawAIColors.cream.withOpacity(0.9),
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -519,7 +518,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               width: 148,
               height: 148,
               decoration: BoxDecoration(
-                color: _brandGreen.withOpacity(0.08),
+                color: KawAIColors.softGold.withOpacity(0.18),
                 shape: BoxShape.circle,
               ),
             ),
@@ -531,7 +530,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               width: 134,
               height: 134,
               decoration: BoxDecoration(
-                color: _brandGreen.withOpacity(0.10),
+                color: KawAIColors.mint.withOpacity(0.76),
                 shape: BoxShape.circle,
               ),
             ),
@@ -542,7 +541,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 Container(
                   height: 88,
                   decoration: const BoxDecoration(
-                    color: _brandGreen,
+                    gradient: KawAIGradients.hero,
                     borderRadius: BorderRadius.only(
                       bottomLeft: Radius.circular(32),
                       bottomRight: Radius.circular(32),
@@ -573,7 +572,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                                   ? 'New chat ready'
                                   : _activeSessionTitle,
                               style: const TextStyle(
-                                color: Colors.white70,
+                                color: KawAIColors.softGold,
                                 fontSize: 12,
                               ),
                               maxLines: 1,
@@ -644,11 +643,11 @@ class _ChatHeroCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.92),
+        color: KawAIColors.cream.withOpacity(0.96),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: KawAIColors.deepTeal.withOpacity(0.08),
             blurRadius: 16,
             offset: const Offset(0, 8),
           ),
@@ -661,12 +660,12 @@ class _ChatHeroCard extends StatelessWidget {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: const Color(0xFF00782B).withOpacity(0.10),
+              color: KawAIColors.softGold.withOpacity(0.28),
               borderRadius: BorderRadius.circular(16),
             ),
             child: const Icon(
               Icons.smart_toy_outlined,
-              color: Color(0xFF00782B),
+              color: KawAIColors.deepTeal,
             ),
           ),
           const SizedBox(width: 14),
@@ -679,7 +678,7 @@ class _ChatHeroCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF103321),
+                    color: KawAIColors.gold,
                   ),
                 ),
                 Text(
@@ -687,7 +686,7 @@ class _ChatHeroCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     height: 1.45,
-                    color: Colors.black54,
+                    color: KawAIColors.mutedInk,
                   ),
                 ),
               ],
@@ -710,9 +709,9 @@ class _LoadingConversationCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.9),
+        color: KawAIColors.cream.withOpacity(0.94),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFDCEBDF)),
+        border: Border.all(color: KawAIColors.softGold.withOpacity(0.7)),
       ),
       child: Row(
         children: [
@@ -721,14 +720,14 @@ class _LoadingConversationCard extends StatelessWidget {
             height: 18,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: Color(0xFF00782B),
+              color: KawAIColors.deepTeal,
             ),
           ),
           const SizedBox(width: 12),
           Text(
             label,
             style: const TextStyle(
-              color: Color(0xFF0E5E28),
+              color: KawAIColors.deepTeal,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -748,20 +747,20 @@ class _ConfigurationNotice extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E6),
+        color: KawAIColors.cream,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF0C36D)),
+        border: Border.all(color: KawAIColors.gold.withOpacity(0.65)),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.key_outlined, color: Color(0xFF9A6C00)),
+          Icon(Icons.key_outlined, color: KawAIColors.gold),
           SizedBox(width: 12),
           Expanded(
             child: Text(
               'Live Gemini replies need an API key. Add it to assets/config/gemini_config.json or launch with --dart-define=GEMINI_API_KEY=your_key.',
               style: TextStyle(
-                color: Color(0xFF6E4F00),
+                color: KawAIColors.deepTeal,
                 fontSize: 12,
                 height: 1.45,
                 fontWeight: FontWeight.w600,
@@ -791,11 +790,11 @@ class _StarterPromptSection extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.92),
+        color: KawAIColors.cream.withOpacity(0.96),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: KawAIColors.deepTeal.withOpacity(0.08),
             blurRadius: 14,
             offset: const Offset(0, 8),
           ),
@@ -809,7 +808,7 @@ class _StarterPromptSection extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF103321),
+              color: KawAIColors.gold,
             ),
           ),
           const SizedBox(height: 10),
@@ -821,10 +820,10 @@ class _StarterPromptSection extends StatelessWidget {
                 ActionChip(
                   onPressed: isBusy ? null : () => onPromptSelected(prompt),
                   label: Text(prompt),
-                  backgroundColor: const Color(0xFFEAF7EE),
+                  backgroundColor: KawAIColors.softGold.withOpacity(0.35),
                   side: BorderSide.none,
                   labelStyle: const TextStyle(
-                    color: Color(0xFF0E5E28),
+                    color: KawAIColors.deepTeal,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -847,14 +846,14 @@ class _ChatBubble extends StatelessWidget {
     final isUser = message.isFromUser;
     final background = isUser
         ? const LinearGradient(
-            colors: [Color(0xFF00782B), Color(0xFF0BA43B)],
+            colors: [KawAIColors.deepTeal, KawAIColors.oceanTeal],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           )
         : LinearGradient(
             colors: message.isError
                 ? [const Color(0xFFFFF0F0), const Color(0xFFFFFBFB)]
-                : [Colors.white, const Color(0xFFF5FBF7)],
+                : [KawAIColors.cream, KawAIColors.mist],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           );
@@ -863,13 +862,13 @@ class _ChatBubble extends StatelessWidget {
         ? Colors.white70
         : message.isError
         ? const Color(0xFFB43C3C)
-        : const Color(0xFF0E5E28);
+        : KawAIColors.gold;
 
     final textColor = isUser
         ? Colors.white
         : message.isError
         ? const Color(0xFF6C2D2D)
-        : const Color(0xFF173126);
+        : KawAIColors.ink;
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -891,11 +890,11 @@ class _ChatBubble extends StatelessWidget {
                 : Border.all(
                     color: message.isError
                         ? const Color(0xFFF3C4C4)
-                        : const Color(0xFFE1EFE5),
+                        : KawAIColors.softGold.withOpacity(0.65),
                   ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
+                color: KawAIColors.deepTeal.withOpacity(0.08),
                 blurRadius: 10,
                 offset: const Offset(0, 5),
               ),
@@ -940,17 +939,17 @@ class _TypingIndicatorBubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: KawAIColors.cream,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(18),
             topRight: Radius.circular(18),
             bottomLeft: Radius.circular(6),
             bottomRight: Radius.circular(18),
           ),
-          border: Border.all(color: const Color(0xFFE1EFE5)),
+          border: Border.all(color: KawAIColors.softGold.withOpacity(0.65)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: KawAIColors.deepTeal.withOpacity(0.08),
               blurRadius: 10,
               offset: const Offset(0, 5),
             ),
@@ -998,9 +997,9 @@ class _TypingDotsState extends State<_TypingDots>
               height: 8,
               margin: EdgeInsets.only(right: index == 2 ? 0 : 6),
               decoration: BoxDecoration(
-                color: const Color(
-                  0xFF00782B,
-                ).withOpacity(opacity.clamp(0.0, 1.0)),
+                color: KawAIColors.gold.withOpacity(
+                  opacity.clamp(0.0, 1.0),
+                ),
                 shape: BoxShape.circle,
               ),
             );
@@ -1034,14 +1033,14 @@ class _ChatComposer extends StatelessWidget {
         MediaQuery.of(context).padding.bottom + 12,
       ),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.96),
+        color: KawAIColors.cream.withOpacity(0.98),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(24),
           topRight: Radius.circular(24),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: KawAIColors.deepTeal.withOpacity(0.12),
             blurRadius: 20,
             offset: const Offset(0, -4),
           ),
@@ -1053,9 +1052,9 @@ class _ChatComposer extends StatelessWidget {
           Expanded(
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFFF4FAF6),
+                color: KawAIColors.mist,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFD5E8DA)),
+                border: Border.all(color: KawAIColors.softGold.withOpacity(0.6)),
               ),
               child: TextField(
                 controller: controller,
@@ -1064,10 +1063,13 @@ class _ChatComposer extends StatelessWidget {
                 maxLines: 4,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Type your message here.',
+                  hintStyle: TextStyle(
+                    color: KawAIColors.mutedInk.withOpacity(0.8),
+                  ),
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(
+                  contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
@@ -1082,8 +1084,8 @@ class _ChatComposer extends StatelessWidget {
             child: ElevatedButton(
               onPressed: isSending ? null : onSend,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00782B),
-                foregroundColor: Colors.white,
+                backgroundColor: KawAIColors.gold,
+                foregroundColor: KawAIColors.deepTeal,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
                 ),
@@ -1096,7 +1098,7 @@ class _ChatComposer extends StatelessWidget {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: KawAIColors.deepTeal,
                       ),
                     )
                   : const Icon(Icons.send_rounded),
@@ -1127,7 +1129,7 @@ class _ChatHistorySheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFFF8FCF9),
+        color: KawAIColors.cream,
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(28),
           topRight: Radius.circular(28),
@@ -1140,7 +1142,7 @@ class _ChatHistorySheet extends StatelessWidget {
             width: 44,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.black12,
+              color: KawAIColors.softGold,
               borderRadius: BorderRadius.circular(999),
             ),
           ),
@@ -1154,15 +1156,15 @@ class _ChatHistorySheet extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF103321),
+                      color: KawAIColors.gold,
                     ),
                   ),
                 ),
                 ElevatedButton.icon(
                   onPressed: onNewChat,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00782B),
-                    foregroundColor: Colors.white,
+                    backgroundColor: KawAIColors.gold,
+                    foregroundColor: KawAIColors.deepTeal,
                   ),
                   icon: const Icon(Icons.add_comment_outlined, size: 18),
                   label: const Text('New Chat'),
@@ -1179,7 +1181,7 @@ class _ChatHistorySheet extends StatelessWidget {
                         'No saved chat history yet. Start a new conversation and it will appear here.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.black54,
+                          color: KawAIColors.mutedInk,
                           fontSize: 13,
                           height: 1.45,
                         ),
@@ -1202,13 +1204,13 @@ class _ChatHistorySheet extends StatelessWidget {
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
                               color: isActive
-                                  ? const Color(0xFFE7F7EC)
+                                  ? KawAIColors.softGold.withOpacity(0.24)
                                   : Colors.white,
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(
                                 color: isActive
-                                    ? const Color(0xFF00782B)
-                                    : const Color(0xFFE2EEE5),
+                                    ? KawAIColors.gold
+                                    : KawAIColors.softGold.withOpacity(0.55),
                               ),
                             ),
                             child: Row(
@@ -1225,7 +1227,7 @@ class _ChatHistorySheet extends StatelessWidget {
                                         style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF103321),
+                                          color: KawAIColors.ink,
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -1233,7 +1235,7 @@ class _ChatHistorySheet extends StatelessWidget {
                                         '${session.messageCount} messages - ${_formatTimestamp(session.lastMessageAt)}',
                                         style: const TextStyle(
                                           fontSize: 11,
-                                          color: Colors.black54,
+                                          color: KawAIColors.mutedInk,
                                         ),
                                       ),
                                     ],

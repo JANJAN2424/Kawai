@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:kamai/customlibrary/custom_library.dart';
 import 'package:kamai/screens/reels_notifications_page.dart';
 import 'package:kamai/screens/reels_profile_page.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 
 // ─── Cache Manager ────────────────────────────────────────────────────────────
 class _ReelsCacheManager {
@@ -985,10 +986,10 @@ class _ReelsPageState extends State<ReelsPage> {
     return _buildBottomActionButton(
       onTap: () => unawaited(_openRecorder()),
       size: 56,
-      backgroundColor: Colors.white,
-      borderColor: Colors.white,
+      backgroundColor: KawAIColors.cream,
+      borderColor: KawAIColors.softGold,
       child: const Center(
-        child: Icon(Icons.add, color: Color(0xFF00782B), size: 30),
+        child: Icon(Icons.add, color: KawAIColors.deepTeal, size: 30),
       ),
     );
   }
@@ -1138,7 +1139,7 @@ class _ReelsPageState extends State<ReelsPage> {
   Widget _buildFeedBody() {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF00782B)),
+        child: CircularProgressIndicator(color: Color(0xFF123D4A)),
       );
     }
 
@@ -1282,7 +1283,7 @@ class _ReelsPageState extends State<ReelsPage> {
               ),
               label: Text(_isFollowingFeed ? 'Go to For You' : 'Record a Sign'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00782B),
+                backgroundColor: const Color(0xFF123D4A),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 28,
@@ -1614,7 +1615,7 @@ class _ReelCardState extends State<_ReelCard> {
           if (widget.isActive && !widget.reel.isInitialized)
             const Center(
               child: CircularProgressIndicator(
-                color: Color(0xFF00782B),
+                color: Color(0xFF123D4A),
                 strokeWidth: 2,
               ),
             ),

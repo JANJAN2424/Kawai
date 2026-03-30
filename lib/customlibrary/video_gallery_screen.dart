@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 import 'video_player_screen.dart';
 
 class VideoGalleryScreen extends StatefulWidget {
@@ -79,16 +80,32 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete Video'),
-        content: Text('Delete "${item.name}"? This cannot be undone.'),
+        backgroundColor: KawAIColors.cream,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Delete Video',
+          style: TextStyle(
+            color: KawAIColors.deepTeal,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          'Delete "${item.name}"? This cannot be undone.',
+          style: const TextStyle(color: KawAIColors.ink),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
+            style: TextButton.styleFrom(foregroundColor: KawAIColors.deepTeal),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -133,15 +150,16 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: KawAIColors.mist,
       appBar: AppBar(
         title: const Text(
           'My Recorded Signs',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: KawAIColors.deepTeal,
         foregroundColor: Colors.white,
         elevation: 0,
+        actionsIconTheme: const IconThemeData(color: KawAIColors.softGold),
         actions: [
           IconButton(
             onPressed: _loadVideos,
@@ -150,112 +168,156 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(color: Color(0xFF00782B)),
-                  SizedBox(height: 16),
-                  Text('Loading your signs...',
-                      style: TextStyle(color: Colors.white54)),
-                ],
-              ),
-            )
-          : _errorMessage != null
-              ? Center(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [KawAIColors.mist, KawAIColors.cream],
+          ),
+        ),
+        child: _isLoading
+            ? const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(color: KawAIColors.deepTeal),
+                    SizedBox(height: 16),
+                    Text(
+                      'Loading your signs...',
+                      style: TextStyle(color: KawAIColors.mutedInk),
+                    ),
+                  ],
+                ),
+              )
+            : _errorMessage != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.error_outline,
-                          color: Colors.red, size: 48),
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: KawAIColors.deepTeal,
+                        size: 48,
+                      ),
                       const SizedBox(height: 12),
-                      Text(_errorMessage!,
-                          style: const TextStyle(color: Colors.white70),
-                          textAlign: TextAlign.center),
+                      Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: KawAIColors.ink),
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
                         onPressed: _loadVideos,
                         icon: const Icon(Icons.refresh),
                         label: const Text('Retry'),
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF00782B)),
                       ),
                     ],
                   ),
-                )
-              : _videos.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.video_library_outlined,
-                              color: Colors.white24, size: 80),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'No recorded signs yet.',
-                            style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Record your first sign to see it here.',
-                            style: TextStyle(color: Colors.white38),
-                          ),
-                        ],
+                ),
+              )
+            : _videos.isEmpty
+            ? const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.video_library_outlined,
+                      color: KawAIColors.deepTeal,
+                      size: 80,
+                    ),
+                    SizedBox(height: 16),
+                    Text(
+                      'No recorded signs yet.',
+                      style: TextStyle(
+                        color: KawAIColors.ink,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
                       ),
-                    )
-                  : Column(
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Record your first sign to see it here.',
+                      style: TextStyle(color: KawAIColors.mutedInk),
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.92),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: KawAIColors.softGold.withOpacity(0.75),
+                      ),
+                      boxShadow: KawAIShadows.soft,
+                    ),
+                    child: Row(
                       children: [
                         Container(
-                          color: const Color(0xFF1E1E1E),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.video_collection,
-                                  color: Color(0xFF00782B), size: 18),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${_videos.length} sign${_videos.length == 1 ? '' : 's'} recorded',
-                                style: const TextStyle(
-                                    color: Colors.white70, fontSize: 13),
-                              ),
-                            ],
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: KawAIColors.mint,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.video_collection_rounded,
+                            color: KawAIColors.deepTeal,
+                            size: 18,
                           ),
                         ),
-                        Expanded(
-                          child: ListView.separated(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: _videos.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, index) {
-                              final video = _videos[index];
-                              return _VideoCard(
-                                video: video,
-                                formatSize: _formatSize,
-                                formatDate: _formatDate,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => VideoPlayerScreen(
-                                        videoUrl: video.downloadUrl,
-                                        videoName: video.name,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                onDelete: () => _deleteVideo(video),
-                              );
-                            },
+                        const SizedBox(width: 10),
+                        Text(
+                          '${_videos.length} sign${_videos.length == 1 ? '' : 's'} recorded',
+                          style: const TextStyle(
+                            color: KawAIColors.ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
+                      itemCount: _videos.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final video = _videos[index];
+                        return _VideoCard(
+                          video: video,
+                          formatSize: _formatSize,
+                          formatDate: _formatDate,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => VideoPlayerScreen(
+                                  videoUrl: video.downloadUrl,
+                                  videoName: video.name,
+                                ),
+                              ),
+                            );
+                          },
+                          onDelete: () => _deleteVideo(video),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }
@@ -298,7 +360,9 @@ class _VideoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFF1E1E1E),
+      color: Colors.white.withOpacity(0.96),
+      shadowColor: KawAIColors.deepTeal.withOpacity(0.12),
+      elevation: 1.5,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -312,14 +376,15 @@ class _VideoCard extends StatelessWidget {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF00782B).withOpacity(0.15),
+                  color: KawAIColors.mint,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: const Color(0xFF00782B).withOpacity(0.4)),
+                    color: KawAIColors.softGold.withOpacity(0.8),
+                  ),
                 ),
                 child: const Icon(
                   Icons.play_circle_fill,
-                  color: Color(0xFF00782B),
+                  color: KawAIColors.deepTeal,
                   size: 38,
                 ),
               ),
@@ -332,7 +397,7 @@ class _VideoCard extends StatelessWidget {
                     Text(
                       video.name,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KawAIColors.ink,
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
@@ -342,22 +407,32 @@ class _VideoCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(Icons.storage,
-                            size: 13, color: Colors.white38),
+                        const Icon(
+                          Icons.storage_rounded,
+                          size: 13,
+                          color: KawAIColors.mutedInk,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           formatSize(video.size),
                           style: const TextStyle(
-                              color: Colors.white38, fontSize: 12),
+                            color: KawAIColors.mutedInk,
+                            fontSize: 12,
+                          ),
                         ),
                         const SizedBox(width: 12),
-                        const Icon(Icons.calendar_today,
-                            size: 13, color: Colors.white38),
+                        const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 13,
+                          color: KawAIColors.mutedInk,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           formatDate(video.updatedAt),
                           style: const TextStyle(
-                              color: Colors.white38, fontSize: 12),
+                            color: KawAIColors.mutedInk,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -369,8 +444,11 @@ class _VideoCard extends StatelessWidget {
                 children: [
                   IconButton(
                     onPressed: onTap,
-                    icon: const Icon(Icons.play_arrow,
-                        color: Color(0xFF00782B), size: 28),
+                    icon: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: KawAIColors.deepTeal,
+                      size: 28,
+                    ),
                     tooltip: 'Play',
                   ),
                   IconButton(

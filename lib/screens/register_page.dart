@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 import 'dart:async';
 
 // ─── Philippine Geographic Data (Region → City/Municipality → Barangays) ──────
@@ -380,32 +381,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
       builder: (context) => WillPopScope(
         onWillPop: () async => false,
         child: AlertDialog(
+          backgroundColor: KawAIColors.cream,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(children: [
-            Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: const Color(0xFF4DD4D4).withOpacity(0.2), shape: BoxShape.circle), child: const Icon(Icons.mark_email_read, color: Color(0xFF4DD4D4), size: 28)),
+            Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: KawAIColors.softGold.withOpacity(0.28), shape: BoxShape.circle), child: const Icon(Icons.mark_email_read, color: KawAIColors.gold, size: 28)),
             const SizedBox(width: 12),
-            const Expanded(child: Text('Verify Your Email', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+            const Expanded(child: Text('Verify Your Email', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: KawAIColors.deepTeal))),
           ]),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF4DD4D4))),
+            const CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(KawAIColors.gold)),
             const SizedBox(height: 24),
-            Text('A verification email has been sent to:', style: TextStyle(fontSize: 14, color: Colors.grey[600]), textAlign: TextAlign.center),
+            const Text('A verification email has been sent to:', style: TextStyle(fontSize: 14, color: KawAIColors.mutedInk), textAlign: TextAlign.center),
             const SizedBox(height: 8),
-            Text(email, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2B8A8A)), textAlign: TextAlign.center),
+            Text(email, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KawAIColors.deepTeal), textAlign: TextAlign.center),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.blue.withOpacity(0.3))),
+              decoration: BoxDecoration(color: KawAIColors.mist.withOpacity(0.92), borderRadius: BorderRadius.circular(12), border: Border.all(color: KawAIColors.softGold.withOpacity(0.7))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [const Icon(Icons.info_outline, color: Colors.blue, size: 20), const SizedBox(width: 8), Text('Waiting for verification…', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.blue[800]))]),
+                Row(children: [const Icon(Icons.info_outline, color: KawAIColors.deepTeal, size: 20), const SizedBox(width: 8), Text('Waiting for verification…', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: KawAIColors.deepTeal))]),
                 const SizedBox(height: 12),
                 _buildStep('1', 'Check your Gmail inbox'),
                 _buildStep('2', 'Open the verification email'),
                 _buildStep('3', 'Click the verification link'),
                 _buildStep('4', 'Wait for automatic login'),
                 const SizedBox(height: 8),
-                Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.orange.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
-                  child: Row(children: [const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 18), const SizedBox(width: 8), Expanded(child: Text('Check spam folder if not in inbox', style: TextStyle(fontSize: 11, color: Colors.grey[700])))])),
+                Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: KawAIColors.softGold.withOpacity(0.18), borderRadius: BorderRadius.circular(8)),
+                  child: const Row(children: [Icon(Icons.warning_amber_rounded, color: KawAIColors.gold, size: 18), SizedBox(width: 8), Expanded(child: Text('Check spam folder if not in inbox', style: TextStyle(fontSize: 11, color: KawAIColors.ink)))])),
               ]),
             ),
           ]),
@@ -421,6 +423,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
               icon: const Icon(Icons.refresh),
               label: const Text('Resend Email'),
+              style: TextButton.styleFrom(foregroundColor: KawAIColors.deepTeal),
             ),
             TextButton.icon(
               onPressed: () async {
@@ -435,7 +438,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
               icon: const Icon(Icons.close),
               label: const Text('Cancel'),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              style: TextButton.styleFrom(foregroundColor: KawAIColors.gold),
             ),
           ],
         ),
@@ -447,9 +450,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(children: [
-        Container(width: 24, height: 24, decoration: const BoxDecoration(color: Color(0xFF4DD4D4), shape: BoxShape.circle), child: Center(child: Text(number, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)))),
+        Container(width: 24, height: 24, decoration: const BoxDecoration(color: KawAIColors.gold, shape: BoxShape.circle), child: Center(child: Text(number, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)))),
         const SizedBox(width: 10),
-        Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: Colors.grey[800]))),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: KawAIColors.ink))),
       ]),
     );
   }
@@ -457,9 +460,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF00782B),
+      backgroundColor: KawAIColors.deepTeal,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: KawAIColors.deepTeal,
         elevation: 0,
         leading: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.pop(context)),
       ),
@@ -473,11 +476,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
               children: [
                 Center(child: Column(children: [
                   Image.asset('assets/icon.png', height: 72, width: 72,
-                      errorBuilder: (_, __, ___) => Container(height: 72, width: 72, decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.sign_language, size: 44, color: Colors.white))),
+                      errorBuilder: (_, __, ___) => Container(height: 72, width: 72, decoration: BoxDecoration(color: KawAIColors.softGold.withOpacity(0.2), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.sign_language, size: 44, color: KawAIColors.softGold))),
                   const SizedBox(height: 8),
                   const Text('KawAI', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 1.2)),
                   const SizedBox(height: 2),
-                  Text('Your AI Sign Language translator.', style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.85))),
+                  Text('Your AI Sign Language translator.', style: TextStyle(fontSize: 12, color: KawAIColors.softGold.withOpacity(0.95))),
                 ])),
                 const SizedBox(height: 28),
 
@@ -535,7 +538,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 _checkboxTile('General Public', _isGeneralPublic, (v) => setState(() => _isGeneralPublic = v!)),
                 Padding(
                   padding: const EdgeInsets.only(left: 4, top: 4, bottom: 20),
-                  child: Text('*Deaf or hard-of-hearing', style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 11, fontStyle: FontStyle.italic)),
+                  child: Text('*Deaf or hard-of-hearing', style: TextStyle(color: KawAIColors.softGold.withOpacity(0.8), fontSize: 11, fontStyle: FontStyle.italic)),
                 ),
 
                 SizedBox(
@@ -543,9 +546,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   height: 50,
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _handleRegister,
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF40D06F), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    style: ElevatedButton.styleFrom(backgroundColor: KawAIColors.gold, foregroundColor: KawAIColors.deepTeal, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                     child: _isLoading
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: KawAIColors.deepTeal, strokeWidth: 2))
                         : const Text('Proceed', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                   ),
                 ),
@@ -558,14 +561,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _label(String text) => Text(text, style: const TextStyle(color: Colors.white, fontSize: 14));
+  Widget _label(String text) => Text(text, style: const TextStyle(color: KawAIColors.softGold, fontSize: 14));
 
   Widget _disabledField(String hint) => Container(
     height: 48,
-    decoration: BoxDecoration(color: Colors.white.withOpacity(0.4), borderRadius: BorderRadius.circular(8)),
+    decoration: BoxDecoration(color: KawAIColors.cream.withOpacity(0.45), borderRadius: BorderRadius.circular(8)),
     alignment: Alignment.centerLeft,
     padding: const EdgeInsets.symmetric(horizontal: 14),
-    child: Text(hint, style: TextStyle(color: Colors.grey[600], fontSize: 14)),
+    child: Text(hint, style: const TextStyle(color: KawAIColors.mutedInk, fontSize: 14)),
   );
 
   Widget _field(String label, TextEditingController controller,
@@ -574,15 +577,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _label(label),
       const SizedBox(height: 6),
       Container(
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: KawAIColors.cream, borderRadius: BorderRadius.circular(8)),
         child: TextFormField(
           controller: controller,
           obscureText: isPassword && obscureText,
+          style: const TextStyle(color: KawAIColors.ink),
           keyboardType: keyboardType,
           decoration: InputDecoration(
             border: InputBorder.none,
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            suffixIcon: isPassword ? IconButton(icon: Icon(obscureText ? Icons.visibility_off : Icons.visibility, color: Colors.grey), onPressed: onToggle) : null,
+            suffixIcon: isPassword ? IconButton(icon: Icon(obscureText ? Icons.visibility_off : Icons.visibility, color: KawAIColors.gold), onPressed: onToggle) : null,
           ),
           validator: (value) {
             if (!isRequired && (value == null || value.isEmpty)) return null;
@@ -609,12 +613,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _dropdownRaw(List<String> items, String? value, Function(String?) onChanged, {String? hint}) {
     final safeValue = items.contains(value) ? value : null;
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: KawAIColors.cream, borderRadius: BorderRadius.circular(8)),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: DropdownButton<String>(
         value: safeValue,
-        hint: hint != null ? Text(hint, style: TextStyle(color: Colors.grey[500])) : null,
+        hint: hint != null ? Text(hint, style: const TextStyle(color: KawAIColors.mutedInk)) : null,
         isExpanded: true,
+        style: const TextStyle(color: KawAIColors.ink),
+        dropdownColor: KawAIColors.cream,
+        iconEnabledColor: KawAIColors.gold,
         underline: const SizedBox(),
         items: items.map((e) => DropdownMenuItem(value: e, child: Text(e, overflow: TextOverflow.ellipsis))).toList(),
         onChanged: onChanged,
@@ -626,17 +633,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: KawAIColors.cream.withOpacity(0.12),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: value ? const Color(0xFF4DD4D4) : Colors.transparent, width: 1.5),
+        border: Border.all(color: value ? KawAIColors.gold : Colors.transparent, width: 1.5),
       ),
       child: CheckboxListTile(
         dense: true,
         title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 14)),
         value: value,
         onChanged: onChanged,
-        activeColor: const Color(0xFF4DD4D4),
-        checkColor: Colors.white,
+        activeColor: KawAIColors.gold,
+        checkColor: KawAIColors.deepTeal,
         controlAffinity: ListTileControlAffinity.leading,
       ),
     );

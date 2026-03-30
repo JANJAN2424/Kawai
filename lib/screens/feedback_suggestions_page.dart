@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class FeedbackSuggestionsPage extends StatefulWidget {
@@ -11,7 +12,7 @@ class FeedbackSuggestionsPage extends StatefulWidget {
 }
 
 class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
-  static const Color _brandGreen = Color(0xFF00782B);
+  static const Color _brandGreen = KawAIColors.deepTeal;
   static const String _recipientEmail = 'thesisgane@gmail.com';
 
   final TextEditingController _feedbackController = TextEditingController();
@@ -119,11 +120,11 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
     final accountLabel = _accountLabel(user);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F2F0),
+      backgroundColor: KawAIColors.mist,
       body: Stack(
         children: [
           Positioned.fill(
-            child: Container(color: const Color(0xFFF4F1EE)),
+            child: Container(color: KawAIColors.mist),
           ),
           Positioned(
             top: 126,
@@ -131,8 +132,8 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
             child: Container(
               width: 112,
               height: 112,
-              decoration: const BoxDecoration(
-                color: Color(0xFFD3D5D8),
+              decoration: BoxDecoration(
+                color: KawAIColors.softGold.withOpacity(0.22),
                 shape: BoxShape.circle,
               ),
             ),
@@ -143,8 +144,8 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
             child: Container(
               width: 98,
               height: 98,
-              decoration: const BoxDecoration(
-                color: Color(0xFFD7DBDF),
+              decoration: BoxDecoration(
+                color: KawAIColors.mint.withOpacity(0.75),
                 shape: BoxShape.circle,
               ),
             ),
@@ -220,7 +221,7 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                         const Text(
                           "We'd like to hear\nyour thoughts...",
                           style: TextStyle(
-                            color: _brandGreen,
+                            color: KawAIColors.gold,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                             height: 1.25,
@@ -230,7 +231,7 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                         Text(
                           'Our application is continuously being improved to meet the needs of the users. Your feedback would be beneficial for us to better know what improvements should be made in the future.',
                           style: TextStyle(
-                            color: Colors.black.withOpacity(0.62),
+                            color: KawAIColors.ink.withOpacity(0.72),
                             fontSize: 12,
                             height: 1.4,
                           ),
@@ -239,7 +240,7 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                         Text(
                           'Feedback will be sent to $_recipientEmail',
                           style: TextStyle(
-                            color: Colors.black.withOpacity(0.52),
+                            color: KawAIColors.mutedInk,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -248,22 +249,22 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                         Text(
                           'Signed in as: $accountLabel',
                           style: TextStyle(
-                            color: Colors.black.withOpacity(0.46),
+                            color: KawAIColors.deepTeal.withOpacity(0.78),
                             fontSize: 11,
                           ),
                         ),
                         const SizedBox(height: 18),
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.92),
+                            color: KawAIColors.cream.withOpacity(0.96),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: _brandGreen.withOpacity(0.75),
+                              color: KawAIColors.softGold.withOpacity(0.95),
                               width: 1.2,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.04),
+                                color: KawAIColors.deepTeal.withOpacity(0.08),
                                 blurRadius: 12,
                                 offset: const Offset(0, 6),
                               ),
@@ -277,7 +278,7 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                             decoration: InputDecoration(
                               hintText: 'Your feedback matters...',
                               hintStyle: TextStyle(
-                                color: Colors.black.withOpacity(0.32),
+                                color: KawAIColors.mutedInk.withOpacity(0.7),
                                 fontSize: 12,
                                 fontStyle: FontStyle.italic,
                               ),
@@ -292,8 +293,8 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                           child: ElevatedButton(
                             onPressed: _isSending ? null : _sendFeedback,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF39CD68),
-                              foregroundColor: Colors.white,
+                              backgroundColor: KawAIColors.gold,
+                              foregroundColor: KawAIColors.deepTeal,
                               minimumSize: const Size.fromHeight(46),
                               elevation: 0,
                               shape: RoundedRectangleBorder(
@@ -306,7 +307,7 @@ class _FeedbackSuggestionsPageState extends State<FeedbackSuggestionsPage> {
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: KawAIColors.deepTeal,
                                     ),
                                   )
                                 : const Text(

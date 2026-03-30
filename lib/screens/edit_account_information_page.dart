@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 
 class EditAccountInformationPage extends StatefulWidget {
   const EditAccountInformationPage({super.key});
@@ -12,7 +13,7 @@ class EditAccountInformationPage extends StatefulWidget {
 
 class _EditAccountInformationPageState
     extends State<EditAccountInformationPage> {
-  static const Color _brandGreen = Color(0xFF00782B);
+  static const Color _brandGreen = KawAIColors.deepTeal;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _usernameController = TextEditingController();
@@ -287,7 +288,7 @@ class _EditAccountInformationPageState
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF1E1E1E),
+            color: KawAIColors.ink,
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -295,12 +296,13 @@ class _EditAccountInformationPageState
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: KawAIColors.cream,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _brandGreen.withOpacity(0.16)),
+            border: Border.all(color: KawAIColors.softGold.withOpacity(0.55)),
           ),
           child: TextField(
             controller: controller,
+            style: const TextStyle(color: KawAIColors.ink),
             decoration: InputDecoration(
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(
@@ -316,7 +318,7 @@ class _EditAccountInformationPageState
           Text(
             helperText,
             style: TextStyle(
-              color: Colors.black.withOpacity(0.52),
+              color: KawAIColors.mutedInk,
               fontSize: 11,
             ),
           ),
@@ -328,7 +330,7 @@ class _EditAccountInformationPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FBF8),
+      backgroundColor: KawAIColors.mist,
       body: Stack(
         children: [
           Positioned.fill(
@@ -336,9 +338,9 @@ class _EditAccountInformationPageState
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0xFFEAF7EE),
-                    Colors.white,
-                    const Color(0xFFF4FAF6),
+                    KawAIColors.mint.withOpacity(0.48),
+                    KawAIColors.mist,
+                    KawAIColors.cream.withOpacity(0.86),
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -365,7 +367,7 @@ class _EditAccountInformationPageState
               width: 126,
               height: 126,
               decoration: BoxDecoration(
-                color: _brandGreen.withOpacity(0.10),
+                color: KawAIColors.softGold.withOpacity(0.18),
                 shape: BoxShape.circle,
               ),
             ),
@@ -377,7 +379,7 @@ class _EditAccountInformationPageState
               width: 144,
               height: 144,
               decoration: BoxDecoration(
-                color: _brandGreen.withOpacity(0.15),
+                color: KawAIColors.mint.withOpacity(0.72),
                 shape: BoxShape.circle,
               ),
             ),
@@ -419,7 +421,7 @@ class _EditAccountInformationPageState
                   child: _isLoading
                       ? const Center(
                           child: CircularProgressIndicator(
-                            color: _brandGreen,
+                            color: KawAIColors.gold,
                           ),
                         )
                       : SingleChildScrollView(
@@ -435,11 +437,12 @@ class _EditAccountInformationPageState
                               Container(
                                 padding: const EdgeInsets.all(20),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.92),
+                                  color: KawAIColors.cream.withOpacity(0.96),
                                   borderRadius: BorderRadius.circular(24),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(0.05),
+                                      color: KawAIColors.deepTeal
+                                          .withOpacity(0.08),
                                       blurRadius: 16,
                                       offset: const Offset(0, 8),
                                     ),
@@ -465,7 +468,7 @@ class _EditAccountInformationPageState
                                             left: 14, right: 4),
                                         child: Icon(
                                           Icons.alternate_email_rounded,
-                                          color: _brandGreen,
+                                          color: KawAIColors.gold,
                                         ),
                                       ),
                                       helperText:
@@ -478,10 +481,11 @@ class _EditAccountInformationPageState
                               Container(
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.92),
+                                  color: KawAIColors.cream.withOpacity(0.94),
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                    color: Colors.orange.withOpacity(0.20),
+                                    color: KawAIColors.softGold
+                                        .withOpacity(0.65),
                                   ),
                                 ),
                                 child: Row(
@@ -489,14 +493,15 @@ class _EditAccountInformationPageState
                                   children: [
                                     const Icon(
                                       Icons.lock_outline_rounded,
-                                      color: Colors.orange,
+                                      color: KawAIColors.gold,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(
                                         'Only basic account details are editable here. Password changes are intentionally not included for security.',
                                         style: TextStyle(
-                                          color: Colors.black.withOpacity(0.68),
+                                          color: KawAIColors.ink
+                                              .withOpacity(0.78),
                                           fontSize: 12,
                                           height: 1.4,
                                         ),
@@ -509,8 +514,8 @@ class _EditAccountInformationPageState
                               ElevatedButton(
                                 onPressed: _isSaving ? null : _saveChanges,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: _brandGreen,
-                                  foregroundColor: Colors.white,
+                                  backgroundColor: KawAIColors.gold,
+                                  foregroundColor: KawAIColors.deepTeal,
                                   minimumSize: const Size.fromHeight(54),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(18),
@@ -522,7 +527,7 @@ class _EditAccountInformationPageState
                                         height: 18,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: Colors.white,
+                                          color: KawAIColors.deepTeal,
                                         ),
                                       )
                                     : const Text(

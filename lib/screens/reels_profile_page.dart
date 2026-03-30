@@ -1129,7 +1129,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
     return '${value.month}/${value.day}/${value.year}';
   }
 
-  void _showSnackBar(String message, {Color color = const Color(0xFF00782B)}) {
+  void _showSnackBar(String message, {Color color = const Color(0xFF123D4A)}) {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
@@ -1206,7 +1206,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
       width: 40,
       height: 40,
       decoration: const BoxDecoration(
-        color: Color(0xFF00782B),
+        color: Color(0xFF123D4A),
         shape: BoxShape.circle,
       ),
       child: Center(
@@ -1282,7 +1282,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                     Text(
                       '${_comments.length}',
                       style: const TextStyle(
-                        color: Color(0xFF00782B),
+                        color: Color(0xFF123D4A),
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1294,7 +1294,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                 child: _isLoading
                     ? const Center(
                         child: CircularProgressIndicator(
-                          color: Color(0xFF00782B),
+                          color: Color(0xFF123D4A),
                         ),
                       )
                     : _comments.isEmpty
@@ -1306,7 +1306,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                             children: [
                               Icon(
                                 Icons.chat_bubble_outline_rounded,
-                                color: Color(0xFF00782B),
+                                color: Color(0xFF123D4A),
                                 size: 42,
                               ),
                               SizedBox(height: 12),
@@ -1448,7 +1448,7 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                       child: ElevatedButton(
                         onPressed: _isSubmitting ? null : _submitComment,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00782B),
+                          backgroundColor: const Color(0xFF123D4A),
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
@@ -1664,7 +1664,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: const Color(0xFF123D4A),
       ),
     );
   }
@@ -1711,7 +1711,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
       width: 92,
       height: 92,
       decoration: const BoxDecoration(
-        color: Color(0xFF00782B),
+        color: Color(0xFF123D4A),
         shape: BoxShape.circle,
       ),
       child: Center(
@@ -1734,7 +1734,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
         Text(
           _formatCount(value),
           style: const TextStyle(
-            color: Color(0xFF00782B),
+            color: Color(0xFF123D4A),
             fontSize: 22,
             fontWeight: FontWeight.w800,
           ),
@@ -1791,7 +1791,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
             top: 168,
             left: -56,
             child: _DecorativeCircle(
-              color: const Color(0xFF00782B).withOpacity(0.12),
+              color: const Color(0xFF123D4A).withOpacity(0.12),
               size: 118,
             ),
           ),
@@ -1799,7 +1799,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
             top: 252,
             right: -34,
             child: _DecorativeCircle(
-              color: const Color(0xFF00782B).withOpacity(0.18),
+              color: const Color(0xFF123D4A).withOpacity(0.18),
               size: 126,
             ),
           ),
@@ -1809,7 +1809,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                 Container(
                   height: 78,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF00782B),
+                    color: Color(0xFF123D4A),
                     borderRadius: BorderRadius.only(
                       bottomLeft: Radius.circular(34),
                       bottomRight: Radius.circular(34),
@@ -1838,7 +1838,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    color: const Color(0xFF00782B),
+                    color: const Color(0xFF123D4A),
                     onRefresh: _loadProfilePage,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -1859,7 +1859,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                       width: 92,
                                       height: 92,
                                       child: CircularProgressIndicator(
-                                        color: Color(0xFF00782B),
+                                        color: Color(0xFF123D4A),
                                         strokeWidth: 3,
                                       ),
                                     )
@@ -1881,7 +1881,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                             profile.handle,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              color: Color(0xFF66937A),
+                              color: Color(0xFF123D4A),
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1894,7 +1894,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                 vertical: 10,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF2DBB63),
+                                color: const Color(0xFF123D4A),
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
@@ -1946,14 +1946,14 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: _isFollowing
                                         ? Colors.white
-                                        : const Color(0xFF00782B),
+                                        : const Color(0xFF123D4A),
                                     foregroundColor: _isFollowing
-                                        ? const Color(0xFF00782B)
+                                        ? const Color(0xFF123D4A)
                                         : Colors.white,
                                     elevation: 0,
                                     side: BorderSide(
                                       color: const Color(
-                                        0xFF00782B,
+                                        0xFF123D4A,
                                       ).withOpacity(_isFollowing ? 0.55 : 0),
                                     ),
                                     shape: RoundedRectangleBorder(
@@ -1966,7 +1966,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                           height: 18,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2,
-                                            color: Color(0xFF00782B),
+                                            color: Color(0xFF123D4A),
                                           ),
                                         )
                                       : Text(
@@ -1992,13 +1992,13 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                               children: [
                                 Icon(
                                   Icons.grid_view_rounded,
-                                  color: Color(0xFF00782B),
+                                  color: Color(0xFF123D4A),
                                 ),
                                 SizedBox(width: 8),
                                 Text(
                                   'Videos',
                                   style: TextStyle(
-                                    color: Color(0xFF00782B),
+                                    color: Color(0xFF123D4A),
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -2012,7 +2012,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                               padding: EdgeInsets.symmetric(vertical: 48),
                               child: Center(
                                 child: CircularProgressIndicator(
-                                  color: Color(0xFF00782B),
+                                  color: Color(0xFF123D4A),
                                 ),
                               ),
                             )
@@ -2027,7 +2027,7 @@ class _ReelsProfilePageState extends State<ReelsProfilePage> {
                                 children: [
                                   Icon(
                                     Icons.video_collection_outlined,
-                                    color: Color(0xFF00782B),
+                                    color: Color(0xFF123D4A),
                                     size: 44,
                                   ),
                                   SizedBox(height: 12),
@@ -2120,7 +2120,7 @@ class _ReelsProfileVideoTile extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        const Color(0xFF0D7A31),
+                        const Color(0xFF123D4A),
                         const Color(0xFF005B21),
                         Colors.black.withOpacity(0.95),
                       ],
@@ -2504,7 +2504,7 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: const Color(0xFF123D4A),
       ),
     );
   }
@@ -2530,7 +2530,7 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
       width: 40,
       height: 40,
       decoration: const BoxDecoration(
-        color: Color(0xFF00782B),
+        color: Color(0xFF123D4A),
         shape: BoxShape.circle,
       ),
       child: Center(
@@ -2581,7 +2581,7 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
                     if (index == _currentIndex && !video.isInitialized)
                       const Center(
                         child: CircularProgressIndicator(
-                          color: Color(0xFF00782B),
+                          color: Color(0xFF123D4A),
                         ),
                       ),
                     const Positioned.fill(

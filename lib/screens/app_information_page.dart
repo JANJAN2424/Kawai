@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:kamai/data/app_knowledge_base.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 
 class AppInformationPage extends StatelessWidget {
   const AppInformationPage({super.key});
 
-  static const Color _brandGreen = Color(0xFF00782B);
+  static const Color _brandPrimary = KawAIColors.deepTeal;
+  static const Color _brandSecondary = KawAIColors.oceanTeal;
+  static const Color _brandAccent = KawAIColors.gold;
+  static const Color _brandAccentSoft = KawAIColors.softGold;
+  static const Color _brandSurface = KawAIColors.cream;
+  static const Color _brandSurfaceAlt = KawAIColors.mist;
+  static const Color _brandSurfaceMuted = KawAIColors.mint;
+  static const Color _brandText = KawAIColors.ink;
+  static const Color _brandTextMuted = KawAIColors.mutedInk;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FBF7),
+      backgroundColor: _brandSurfaceAlt,
       body: Stack(
         children: [
           Positioned.fill(
@@ -17,9 +26,9 @@ class AppInformationPage extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0xFFEAF7EE),
+                    _brandSurfaceAlt,
                     Colors.white,
-                    const Color(0xFFF4FAF6),
+                    _brandSurface,
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -34,7 +43,7 @@ class AppInformationPage extends StatelessWidget {
               width: 150,
               height: 150,
               decoration: BoxDecoration(
-                color: _brandGreen.withOpacity(0.08),
+                color: _brandAccentSoft.withOpacity(0.16),
                 shape: BoxShape.circle,
               ),
             ),
@@ -46,7 +55,7 @@ class AppInformationPage extends StatelessWidget {
               width: 130,
               height: 130,
               decoration: BoxDecoration(
-                color: _brandGreen.withOpacity(0.10),
+                color: _brandSurfaceMuted.withOpacity(0.82),
                 shape: BoxShape.circle,
               ),
             ),
@@ -56,12 +65,17 @@ class AppInformationPage extends StatelessWidget {
               children: [
                 Container(
                   width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: _brandGreen,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [_brandPrimary, _brandSecondary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                     borderRadius: BorderRadius.only(
                       bottomLeft: Radius.circular(28),
                       bottomRight: Radius.circular(28),
                     ),
+                    boxShadow: KawAIShadows.soft,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(10, 12, 18, 20),
@@ -92,7 +106,7 @@ class AppInformationPage extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: Colors.white70,
+                                  color: _brandAccentSoft,
                                 ),
                               ),
                             ],
@@ -215,7 +229,7 @@ class AppInformationPage extends StatelessWidget {
   static const TextStyle _bodyStyle = TextStyle(
     fontSize: 13,
     height: 1.5,
-    color: Color(0xFF274234),
+    color: _brandTextMuted,
   );
 }
 
@@ -227,13 +241,10 @@ class _InfoHeroCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.94),
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        border: Border.all(
+          color: AppInformationPage._brandAccentSoft.withOpacity(0.65),
+        ),
+        boxShadow: KawAIShadows.soft,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,12 +253,12 @@ class _InfoHeroCard extends StatelessWidget {
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F7ED),
+              color: AppInformationPage._brandSurfaceMuted,
               borderRadius: BorderRadius.circular(18),
             ),
             child: const Icon(
               Icons.sign_language_rounded,
-              color: Color(0xFF00782B),
+              color: AppInformationPage._brandPrimary,
               size: 30,
             ),
           ),
@@ -261,7 +272,7 @@ class _InfoHeroCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF103321),
+                    color: AppInformationPage._brandText,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -270,7 +281,7 @@ class _InfoHeroCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF0E5E28),
+                    color: AppInformationPage._brandAccent,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -305,28 +316,24 @@ class _SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.94),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFDCECDF)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 7),
-          ),
-        ],
+        border: Border.all(
+          color: AppInformationPage._brandAccentSoft.withOpacity(0.6),
+        ),
+        boxShadow: KawAIShadows.soft,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: const Color(0xFF00782B), size: 20),
+              Icon(icon, color: AppInformationPage._brandPrimary, size: 20),
               const SizedBox(width: 10),
               Text(
                 title,
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF103321),
+                  color: AppInformationPage._brandText,
                 ),
               ),
             ],
@@ -350,9 +357,11 @@ class _FeatureTile extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5FBF7),
+        color: AppInformationPage._brandSurfaceAlt.withOpacity(0.86),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFDCECDF)),
+        border: Border.all(
+          color: AppInformationPage._brandAccentSoft.withOpacity(0.6),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,7 +371,7 @@ class _FeatureTile extends StatelessWidget {
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF0F3522),
+              color: AppInformationPage._brandText,
             ),
           ),
           const SizedBox(height: 6),
@@ -390,7 +399,7 @@ class _BulletPoint extends StatelessWidget {
             height: 8,
             margin: const EdgeInsets.only(top: 6),
             decoration: const BoxDecoration(
-              color: Color(0xFF00782B),
+              color: AppInformationPage._brandAccent,
               shape: BoxShape.circle,
             ),
           ),

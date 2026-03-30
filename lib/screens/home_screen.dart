@@ -1,14 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:kamai/screens/reels.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:kamai/learnscreens/Letters/letter.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
+import 'package:kamai/screens/app_information_page.dart';
 import 'package:kamai/screens/camera_flashcard_screen.dart';
 import 'package:kamai/screens/camera_recognition/ai_kam_screen.dart';
-import 'package:kamai/screens/app_information_page.dart';
 import 'package:kamai/screens/chatbot_screen.dart';
+import 'package:kamai/screens/reels.dart';
 import 'package:kamai/screens/settings_page.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,62 +18,92 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  String userName = 'User';
-  String userInitials = 'U';
-  String? userPhotoUrl; // ← NEW: holds the Gmail/Google photo URL
-  bool isLoading = true;
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entranceController;
+
+  String _userName = 'Learner';
+  String _userInitials = 'L';
+  String? _userPhotoUrl;
+  bool _isLoadingUser = true;
 
   @override
   void initState() {
     super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..forward();
     _loadUserData();
+  }
+
+  @override
+  void dispose() {
+    _entranceController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadUserData() async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        // ── Pull photo URL straight from the Auth user object ──────
-        final photo = user.photoURL;
-
-        final doc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get();
-
-        if (doc.exists && doc.data() != null) {
-          final name = doc.data()!['name'] ?? user.displayName ?? 'User';
-          setState(() {
-            userName = name;
-            userInitials = _getInitials(name);
-            userPhotoUrl = photo; // ← store it
-            isLoading = false;
-          });
-        } else {
-          // Firestore doc doesn't exist yet – fall back to Auth data
-          final name = user.displayName ?? 'User';
-          setState(() {
-            userName = name;
-            userInitials = _getInitials(name);
-            userPhotoUrl = photo;
-            isLoading = false;
-          });
-        }
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        if (!mounted) return;
+        setState(() => _isLoadingUser = false);
+        return;
       }
-    } catch (e) {
-      setState(() => isLoading = false);
+
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUser.uid)
+          .get();
+
+      final data = userDoc.data() ?? <String, dynamic>{};
+      final displayName = (data['name'] as String?)?.trim().isNotEmpty == true
+          ? (data['name'] as String).trim()
+          : (data['displayName'] as String?)?.trim().isNotEmpty == true
+          ? (data['displayName'] as String).trim()
+          : (data['fullName'] as String?)?.trim().isNotEmpty == true
+          ? (data['fullName'] as String).trim()
+          : (data['username'] as String?)?.trim().isNotEmpty == true
+          ? (data['username'] as String).trim()
+          : (currentUser.displayName?.trim().isNotEmpty == true
+                ? currentUser.displayName!.trim()
+                : 'Learner');
+
+      final photoUrl = (data['photoUrl'] as String?)?.trim().isNotEmpty == true
+          ? (data['photoUrl'] as String).trim()
+          : (data['profileImageUrl'] as String?)?.trim().isNotEmpty == true
+          ? (data['profileImageUrl'] as String).trim()
+          : (data['avatarUrl'] as String?)?.trim().isNotEmpty == true
+          ? (data['avatarUrl'] as String).trim()
+          : currentUser.photoURL?.trim();
+
+      if (!mounted) return;
+      setState(() {
+        _userName = displayName;
+        _userInitials = _getInitials(displayName);
+        _userPhotoUrl = photoUrl;
+        _isLoadingUser = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingUser = false);
     }
   }
 
-  String _getInitials(String name) {
-    final parts = name.trim().split(' ');
+  String _getInitials(String value) {
+    final parts = value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
+    }
+    if (parts.isNotEmpty) {
       return parts[0][0].toUpperCase();
     }
-    return 'U';
+    return 'K';
   }
 
   String _getTimeBasedGreeting() {
@@ -83,115 +114,86 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String get _firstName {
-    final parts = userName.trim().split(' ');
-    return parts.isNotEmpty ? parts[0] : userName;
+    final parts = _userName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    return parts.isEmpty ? _userName : parts.first;
   }
 
-  void _openAppInformation() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const AppInformationPage()),
+  Future<void> _pushPage(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  Widget _buildEntrance({
+    required double begin,
+    required double end,
+    required Widget child,
+  }) {
+    final animation = CurvedAnimation(
+      parent: _entranceController,
+      curve: Interval(begin, end, curve: Curves.easeOutCubic),
+    );
+
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, animatedChild) {
+        final value = animation.value;
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 22),
+            child: animatedChild,
+          ),
+        );
+      },
     );
   }
 
-  // ignore: unused_element
-  Future<void> _handleLogout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Log Out'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00782B),
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Log Out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-    await FirebaseAuth.instance.signOut();
-    if (mounted) {
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-    }
-  }
-
-  // ── Helper: builds the profile avatar shown in the bottom nav ───
-  Widget _buildProfileAvatar() {
+  Widget _buildProfileAvatar({double size = 62}) {
     final hasPhoto =
-        !isLoading && userPhotoUrl != null && userPhotoUrl!.isNotEmpty;
+        !_isLoadingUser &&
+        _userPhotoUrl != null &&
+        _userPhotoUrl!.trim().isNotEmpty;
 
     return Container(
-      width: 56,
-      height: 56,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 2.5),
+        border: Border.all(color: KawAIColors.deepTeal, width: 4),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
+            color: Colors.black.withOpacity(0.14),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: ClipOval(
         child: hasPhoto
-            // ── Google/Gmail profile picture ────────────────────
             ? Image.network(
-                userPhotoUrl!,
+                _userPhotoUrl!,
                 fit: BoxFit.cover,
-                width: 56,
-                height: 56,
-                // While loading the network image, show a shimmer placeholder
-                loadingBuilder: (context, child, loadingProgress) {
-                  if (loadingProgress == null) return child;
-                  return Container(
-                    color: const Color(0xFF005C20),
-                    child: const Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white54,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-                // On error fall back to initials
-                errorBuilder: (_, __, ___) => _initialsAvatar(),
+                errorBuilder: (_, __, ___) => _buildInitialsAvatar(),
               )
-            // ── No photo → show initials as before ──────────────
-            : _initialsAvatar(),
+            : _buildInitialsAvatar(),
       ),
     );
   }
 
-  Widget _initialsAvatar() {
+  Widget _buildInitialsAvatar() {
     return Container(
-      color: const Color(0xFF005C20),
-      child: Center(
-        child: Text(
-          isLoading ? 'U' : userInitials,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+      color: const Color(0xFF123D4A),
+      alignment: Alignment.center,
+      child: Text(
+        _isLoadingUser ? 'K' : _userInitials,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
@@ -199,404 +201,829 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+    final width = mediaQuery.size.width;
+    final bottomInset = mediaQuery.padding.bottom;
+    final horizontalPadding = width < 360 ? 14.0 : 18.0;
+
+    const features = [
+      _FeatureCardData(
+        title: 'AI Kam',
+        subtitle: 'AI-guided sign recognition',
+        buttonLabel: 'Start Scanning',
+        buttonIcon: Icons.camera_alt_rounded,
+        artwork: _CameraArtwork(),
+      ),
+      _FeatureCardData(
+        title: 'KawAI Reels',
+        subtitle: 'Short sign lessons and reels',
+        buttonLabel: 'Watch Now',
+        buttonIcon: Icons.play_arrow_rounded,
+        artwork: _ReelsArtwork(),
+      ),
+    ];
+
+    const lessons = [
+      _LessonCardData(
+        title: 'KawAI Flashcards Quiz',
+        subtitle: 'Master your technique',
+        artwork: _MiniCameraArtwork(),
+      ),
+      _LessonCardData(
+        title: 'Numbers Hub',
+        subtitle: 'Let\'s learn numbers',
+        artwork: _NumbersArtwork(),
+      ),
+      _LessonCardData(
+        title: 'Letters Lab',
+        subtitle: 'Dive into the alphabet',
+        artwork: _LettersArtwork(),
+      ),
+      _LessonCardData(
+        title: 'System Information',
+        subtitle: 'App overview & workflow',
+        artwork: _SystemInfoArtwork(),
+      ),
+    ];
+
     return Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBody: true,
       body: Stack(
         children: [
-          // ── bg.png background ────────────────────────────────────
           Positioned.fill(
             child: Image.asset(
               'assets/bg.png',
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(color: Colors.grey[100]),
+              errorBuilder: (_, __, ___) =>
+                  Container(color: const Color(0xFFF3F1EA)),
             ),
           ),
-
-          // ── White overlay for readability ────────────────────────
-          Positioned.fill(
-            child: Container(color: Colors.white.withOpacity(0.40)),
-          ),
-
-          // ── All content ──────────────────────────────────────────
           SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                12,
+                horizontalPadding,
+                144 + bottomInset,
+              ),
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                children: [
+                  _buildEntrance(
+                    begin: 0.0,
+                    end: 0.3,
+                    child: _HeaderSection(
+                      firstName: _isLoadingUser ? 'Learner' : _firstName,
+                      greeting: _getTimeBasedGreeting(),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _buildEntrance(
+                    begin: 0.18,
+                    end: 0.52,
+                    child: _FeatureGrid(
+                      items: features,
+                      onTap: (index) {
+                        if (index == 0) {
+                          _pushPage(const AIKamScreen());
+                        } else {
+                          _pushPage(const ReelsPage());
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _buildEntrance(
+                    begin: 0.36,
+                    end: 0.8,
+                    child: _LessonSection(
+                      items: lessons,
+                      onTap: (index) {
+                        switch (index) {
+                          case 0:
+                            _pushPage(const CameraFlashcardScreen());
+                            break;
+                          case 1:
+                            _pushPage(const NumbersScreen());
+                            break;
+                          case 2:
+                            _pushPage(const LettersScreen());
+                            break;
+                          case 3:
+                            _pushPage(const AppInformationPage());
+                            break;
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: horizontalPadding,
+            right: horizontalPadding,
+            bottom: 12 + (bottomInset * 0.18),
+            child: _buildEntrance(
+              begin: 0.56,
+              end: 1.0,
+              child: _BottomDock(
+                avatar: _buildProfileAvatar(),
+                onChatTap: () => _pushPage(const ChatbotScreen()),
+                onProfileTap: () => _pushPage(const SettingsPage()),
+                onSettingsTap: () => _pushPage(const SettingsPage()),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderSection extends StatelessWidget {
+  const _HeaderSection({required this.firstName, required this.greeting});
+
+  final String firstName;
+  final String greeting;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Container(
+          height: 126,
+          decoration: BoxDecoration(
+            color: KawAIColors.deepTeal.withOpacity(0.96),
+            borderRadius: BorderRadius.circular(30),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.12),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: const Center(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // ── Header ────────────────────────────────────────
-                Container(
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF00782B),
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(28),
-                      bottomRight: Radius.circular(28),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: _openAppInformation,
-                          tooltip: 'App information',
-                          icon: const Icon(
-                            Icons.info_outline_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                        ),
-                        const Expanded(
-                          child: Column(
-                            children: [
-                              Text(
-                                'KawAI',
-                                style: TextStyle(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              Text(
-                                'Dashboard',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 48),
-                      ],
-                    ),
+                Text(
+                  'KawAI',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
                   ),
                 ),
-
-                // ── Scrollable body ────────────────────────────────
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                    child: Column(
-                      children: [
-                        // Welcome card
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 16,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.92),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.06),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              Image.asset(
-                                'assets/hand.png',
-                                width: 36,
-                                height: 36,
-                                errorBuilder: (_, __, ___) => const Text(
-                                  '🖐',
-                                  style: TextStyle(fontSize: 30),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isLoading
-                                        ? 'Hi, User!'
-                                        : 'Hi, $_firstName!',
-                                    style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF00782B),
-                                    ),
-                                  ),
-                                  Text(
-                                    _getTimeBasedGreeting(),
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Color(0xFF00782B),
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        _bigButton(
-                          icon: Icons.camera_alt_outlined,
-                          label: 'AI Kam',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AIKamScreen(),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        _bigButton(
-                          icon: Icons.movie_creation_outlined,
-                          label: 'KawAI Reels',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const ReelsPage(),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 20),
-
-                        const Text(
-                          'Learn how to sign!',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF00782B),
-                            shadows: [
-                              Shadow(color: Colors.white, blurRadius: 8),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        _learnButton(
-                          icon: Icons.camera_alt_outlined,
-                          label: 'Camera Practice',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const CameraFlashcardScreen(),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        _learnButton(
-                          mainText: '1 2 3',
-                          label: 'Numbers',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const NumbersScreen(),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        _learnButton(
-                          mainText: 'ABC',
-                          label: 'Letters',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LettersScreen(),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // ── Bottom Nav Bar (green background) ─────────────
-                Container(
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF00782B),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(24),
-                      topRight: Radius.circular(24),
-                    ),
-                  ),
-                  padding: EdgeInsets.only(
-                    left: 40,
-                    right: 40,
-                    top: 12,
-                    bottom: MediaQuery.of(context).padding.bottom + 12,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      // Chat icon
-                      GestureDetector(
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ChatbotScreen(),
-                          ),
-                        ),
-                        child: const Padding(
-                          padding: EdgeInsets.only(bottom: 6),
-                          child: Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            color: Colors.white,
-                            size: 28,
-                          ),
-                        ),
-                      ),
-
-                      // ── Profile circle (center, raised) — now shows Gmail photo ──
-                      GestureDetector(
-                        onTap: () {},
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildProfileAvatar(), // ← replaced the old Container
-                            const SizedBox(height: 4),
-                            const Text(
-                              'My Profile',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Settings icon
-                      GestureDetector(
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsPage(),
-                          ),
-                        ),
-                        child: const Padding(
-                          padding: EdgeInsets.only(bottom: 6),
-                          child: Icon(
-                            Icons.settings_outlined,
-                            color: Colors.white,
-                            size: 28,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                SizedBox(height: 2),
+                Text(
+                  'Dashboard and Learning Hub about deaf culture and sign language',
+                  style: TextStyle(fontSize: 15, color: KawAIColors.softGold),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bigButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      width: double.infinity,
-      height: 110,
-      decoration: BoxDecoration(
-        color: const Color(0xFF00782B),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF00782B).withOpacity(0.4),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: Colors.white, size: 36),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8F3E7).withOpacity(0.96),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.12),
+                blurRadius: 14,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 320;
+
+              final content = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Hi, $firstName!',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 22 : 26,
+                      fontWeight: FontWeight.w800,
+                      color: KawAIColors.gold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    greeting,
+                    style: TextStyle(
+                      fontSize: compact ? 16 : 18,
+                      color: Colors.black87,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              );
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.waving_hand_rounded,
+                      size: 42,
+                      color: KawAIColors.gold,
+                    ),
+                    const SizedBox(height: 10),
+                    content,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  const Icon(
+                    Icons.waving_hand_rounded,
+                    size: 46,
+                    color: KawAIColors.gold,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(child: content),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FeatureGrid extends StatelessWidget {
+  const _FeatureGrid({required this.items, required this.onTap});
+
+  final List<_FeatureCardData> items;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final singleColumn = constraints.maxWidth < 320;
+
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: singleColumn ? 1 : 2,
+            crossAxisSpacing: 14,
+            mainAxisSpacing: 14,
+            childAspectRatio: singleColumn ? 1.45 : 0.9,
+          ),
+          itemBuilder: (context, index) {
+            return _FeatureBoxCard(
+              data: items[index],
+              onTap: () => onTap(index),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _LessonSection extends StatelessWidget {
+  const _LessonSection({required this.items, required this.onTap});
+
+  final List<_LessonCardData> items;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final singleColumn = constraints.maxWidth < 320;
+
+        return Column(
+          children: [
+            const _SectionTitleBox(title: 'Let\'s Learn to Sign!'),
+            const SizedBox(height: 14),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: items.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: singleColumn ? 1 : 2,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                childAspectRatio: singleColumn ? 1.55 : 0.98,
+              ),
+              itemBuilder: (context, index) {
+                return _LessonBoxCard(
+                  data: items[index],
+                  onTap: () => onTap(index),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SectionTitleBox extends StatelessWidget {
+  const _SectionTitleBox({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.95),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.12),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Text(
+        title,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+          color: KawAIColors.gold,
         ),
       ),
     );
   }
+}
 
-  Widget _learnButton({
-    IconData? icon,
-    String? mainText,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      width: double.infinity,
-      height: 70,
-      decoration: BoxDecoration(
-        color: const Color(0xFF00782B),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF00782B).withOpacity(0.35),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+class _FeatureBoxCard extends StatelessWidget {
+  const _FeatureBoxCard({required this.data, required this.onTap});
+
+  final _FeatureCardData data;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _DashboardBox(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 180;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (icon != null)
-                Icon(icon, color: Colors.white, size: 26)
-              else
-                Text(
-                  mainText ?? '',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              const SizedBox(height: 4),
               Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.white,
+                data.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 18 : 20,
+                  fontWeight: FontWeight.w800,
+                  color: KawAIColors.gold,
+                  height: 1.05,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                data.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 12 : 13,
+                  color: Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(child: Center(child: data.artwork)),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: KawAIColors.deepTeal,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        data.buttonLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: KawAIColors.softGold,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      data.buttonIcon,
+                      color: KawAIColors.softGold,
+                      size: 18,
+                    ),
+                  ],
                 ),
               ),
             ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _LessonBoxCard extends StatelessWidget {
+  const _LessonBoxCard({required this.data, required this.onTap});
+
+  final _LessonCardData data;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _DashboardBox(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 180;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: compact ? 52 : 58, child: data.artwork),
+              const SizedBox(height: 10),
+              Text(
+                data.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 18 : 20,
+                  fontWeight: FontWeight.w800,
+                  color: KawAIColors.gold,
+                  height: 1.05,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                data.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 12 : 13,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DashboardBox extends StatefulWidget {
+  const _DashboardBox({
+    required this.child,
+    required this.padding,
+    required this.onTap,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback onTap;
+
+  @override
+  State<_DashboardBox> createState() => _DashboardBoxState();
+}
+
+class _DashboardBoxState extends State<_DashboardBox> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedScale(
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      scale: _pressed ? 0.985 : 1,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: Container(
+          padding: widget.padding,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.95),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withOpacity(0.9)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.12),
+                blurRadius: 14,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomDock extends StatelessWidget {
+  const _BottomDock({
+    required this.avatar,
+    required this.onChatTap,
+    required this.onProfileTap,
+    required this.onSettingsTap,
+  });
+
+  final Widget avatar;
+  final VoidCallback onChatTap;
+  final VoidCallback onProfileTap;
+  final VoidCallback onSettingsTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 106,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            top: 24,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              decoration: BoxDecoration(
+                color: KawAIColors.deepTeal.withOpacity(0.97),
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.16),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _DockButton(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        onTap: onChatTap,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: onProfileTap,
+                        child: const Padding(
+                          padding: EdgeInsets.only(top: 28),
+                          child: Text(
+                            'MY PROFILE',
+                            style: TextStyle(
+                              color: KawAIColors.softGold,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _DockButton(
+                        icon: Icons.settings_outlined,
+                        onTap: onSettingsTap,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            child: GestureDetector(onTap: onProfileTap, child: avatar),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DockButton extends StatelessWidget {
+  const _DockButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Icon(icon, color: KawAIColors.softGold, size: 30),
+    );
+  }
+}
+
+class _FeatureCardData {
+  const _FeatureCardData({
+    required this.title,
+    required this.subtitle,
+    required this.buttonLabel,
+    required this.buttonIcon,
+    required this.artwork,
+  });
+
+  final String title;
+  final String subtitle;
+  final String buttonLabel;
+  final IconData buttonIcon;
+  final Widget artwork;
+}
+
+class _LessonCardData {
+  const _LessonCardData({
+    required this.title,
+    required this.subtitle,
+    required this.artwork,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget artwork;
+}
+
+class _CameraArtwork extends StatelessWidget {
+  const _CameraArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Icon(
+      Icons.camera_alt_rounded,
+      size: 86,
+      color: KawAIColors.gold,
+    );
+  }
+}
+
+class _ReelsArtwork extends StatelessWidget {
+  const _ReelsArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: 118,
+        height: 64,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: KawAIColors.deepTeal,
+              ),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: KawAIColors.softGold,
+                size: 26,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              width: 66,
+              height: 50,
+              decoration: BoxDecoration(
+                color: KawAIColors.softGold.withOpacity(0.45),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: KawAIColors.gold.withOpacity(0.5)),
+              ),
+              alignment: Alignment.center,
+              child: const Icon(
+                Icons.sign_language_rounded,
+                size: 24,
+                color: KawAIColors.deepTeal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniCameraArtwork extends StatelessWidget {
+  const _MiniCameraArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Align(
+      alignment: Alignment.centerLeft,
+      child: Icon(Icons.camera_alt_rounded, size: 52, color: KawAIColors.gold),
+    );
+  }
+}
+
+class _NumbersArtwork extends StatelessWidget {
+  const _NumbersArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return const FittedBox(
+      alignment: Alignment.centerLeft,
+      fit: BoxFit.scaleDown,
+      child: Text(
+        '123',
+        style: TextStyle(
+          fontSize: 52,
+          fontWeight: FontWeight.w900,
+          color: KawAIColors.gold,
+          height: 1,
+        ),
+      ),
+    );
+  }
+}
+
+class _LettersArtwork extends StatelessWidget {
+  const _LettersArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return const FittedBox(
+      alignment: Alignment.centerLeft,
+      fit: BoxFit.scaleDown,
+      child: Text(
+        'ABC',
+        style: TextStyle(
+          fontSize: 48,
+          fontWeight: FontWeight.w900,
+          color: KawAIColors.deepTeal,
+          height: 1,
+        ),
+      ),
+    );
+  }
+}
+
+class _SystemInfoArtwork extends StatelessWidget {
+  const _SystemInfoArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          color: KawAIColors.deepTeal.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(
+          Icons.info_outline_rounded,
+          size: 30,
+          color: KawAIColors.deepTeal,
         ),
       ),
     );

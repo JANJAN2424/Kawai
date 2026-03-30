@@ -342,9 +342,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
       return;
     }
 
-    final options = InterpreterOptions()
-      ..threads = 2
-      ..useNnApiForAndroid = true;
+    final options = InterpreterOptions()..threads = 2;
     try {
       final interpreter = await Interpreter.fromAsset(
         _modelPath,

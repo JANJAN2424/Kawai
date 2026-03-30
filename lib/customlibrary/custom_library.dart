@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 import 'video_gallery_screen.dart';
 
 class CustomLibraryScreen extends StatefulWidget {
@@ -126,29 +127,56 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        title: const Text('Save Sign'),
+        backgroundColor: KawAIColors.cream,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Save Sign',
+          style: TextStyle(
+            color: KawAIColors.deepTeal,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Give your sign a name:'),
+            const Text(
+              'Give your sign a name:',
+              style: TextStyle(color: KawAIColors.ink),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: nameController,
               autofocus: true,
               decoration: InputDecoration(
                 hintText: 'e.g. Hello, Thank You...',
+                hintStyle: const TextStyle(color: KawAIColors.mutedInk),
+                filled: true,
+                fillColor: Colors.white.withOpacity(0.86),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(
+                    color: KawAIColors.deepTeal.withOpacity(0.12),
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(
+                    color: KawAIColors.deepTeal.withOpacity(0.12),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(18),
                   borderSide: const BorderSide(
-                    color: Color(0xFF00782B),
+                    color: KawAIColors.gold,
                     width: 2,
                   ),
                 ),
-                prefixIcon: const Icon(Icons.edit, color: Color(0xFF00782B)),
+                prefixIcon: const Icon(
+                  Icons.edit_rounded,
+                  color: KawAIColors.deepTeal,
+                ),
               ),
               maxLength: 40,
               textCapitalization: TextCapitalization.words,
@@ -158,6 +186,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(foregroundColor: KawAIColors.deepTeal),
             child: const Text('Cancel'),
           ),
           TextButton(
@@ -169,7 +198,8 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                 Navigator.pop(context);
               }
             },
-            child: const Text('Discard', style: TextStyle(color: Colors.red)),
+            style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+            child: const Text('Discard'),
           ),
           ElevatedButton(
             onPressed: () {
@@ -180,7 +210,8 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
               _uploadToFirebase(path, name);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00782B),
+              backgroundColor: KawAIColors.deepTeal,
+              foregroundColor: Colors.white,
             ),
             child: const Text('Save'),
           ),
@@ -262,7 +293,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('"$videoName" saved successfully!'),
-          backgroundColor: Colors.green,
+          backgroundColor: KawAIColors.jade,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -328,7 +359,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
             minHeight: 6,
             backgroundColor: Colors.white24,
             valueColor: AlwaysStoppedAnimation<Color>(
-              secondsLeft <= 2 ? Colors.red : const Color(0xFF4A9B9B),
+              secondsLeft <= 2 ? Colors.red : KawAIColors.gold,
             ),
           ),
           const SizedBox(height: 8),
@@ -337,13 +368,20 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
             decoration: BoxDecoration(
               color: secondsLeft <= 2
                   ? Colors.red.withOpacity(0.85)
-                  : Colors.black54,
+                  : KawAIColors.deepTeal.withOpacity(0.82),
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: KawAIColors.softGold.withOpacity(0.55),
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.circle, color: Colors.red, size: 10),
+                Icon(
+                  Icons.circle,
+                  color: secondsLeft <= 2 ? Colors.red : KawAIColors.gold,
+                  size: 10,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   '$secondsLeft s left',
@@ -365,11 +403,27 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   Widget build(BuildContext context) {
     if (_controller == null || !_controller!.value.isInitialized) {
       return Scaffold(
+        backgroundColor: KawAIColors.mist,
         appBar: AppBar(
-          title: const Text('My Custom Sign Library'),
-          backgroundColor: const Color(0xFF00782B),
+          title: const Text(
+            'My Custom Sign Library',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          backgroundColor: KawAIColors.deepTeal,
+          foregroundColor: Colors.white,
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [KawAIColors.mist, KawAIColors.cream],
+            ),
+          ),
+          child: const Center(
+            child: CircularProgressIndicator(color: KawAIColors.deepTeal),
+          ),
+        ),
       );
     }
 
@@ -379,8 +433,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('My Custom Sign Library'),
-        backgroundColor: const Color(0xFF00782B),
+        title: const Text(
+          'My Custom Sign Library',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: KawAIColors.deepTeal,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -396,19 +453,44 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
               ),
             ),
           ),
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    KawAIColors.deepTeal.withOpacity(0.38),
+                    Colors.transparent,
+                    Colors.transparent,
+                    KawAIColors.deepTeal.withOpacity(0.78),
+                  ],
+                  stops: const [0.0, 0.16, 0.56, 1.0],
+                ),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
           if (_isRecording) _buildTimerBar(secondsLeft, timerProgress),
         ],
       ),
       bottomSheet: _isUploading
           ? Container(
               height: 120,
-              color: Colors.black54,
+              decoration: BoxDecoration(
+                gradient: KawAIGradients.hero,
+                border: Border(
+                  top: BorderSide(
+                    color: KawAIColors.softGold.withOpacity(0.34),
+                  ),
+                ),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    'Uploading… ${(_uploadProgress * 100).toStringAsFixed(0)}%',
+                    'Uploading... ${(_uploadProgress * 100).toStringAsFixed(0)}%',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -419,7 +501,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                     value: _uploadProgress,
                     backgroundColor: Colors.white24,
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF00782B),
+                      KawAIColors.gold,
                     ),
                   ),
                 ],
@@ -427,7 +509,13 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
             )
           : null,
       bottomNavigationBar: Container(
-        color: const Color(0xFF00782B),
+        decoration: BoxDecoration(
+          gradient: KawAIGradients.hero,
+          border: Border(
+            top: BorderSide(color: KawAIColors.softGold.withOpacity(0.34)),
+          ),
+          boxShadow: KawAIShadows.soft,
+        ),
         padding: const EdgeInsets.symmetric(vertical: 30),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -436,7 +524,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
               onPressed: _isRecording ? null : _switchCamera,
               icon: const Icon(
                 Icons.flip_camera_ios,
-                color: Colors.white,
+                color: KawAIColors.softGold,
                 size: 38,
               ),
             ),
@@ -447,13 +535,17 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                 height: 82,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _isRecording ? Colors.red : Colors.white,
-                  border: Border.all(color: Colors.white, width: 6),
+                  color: _isRecording ? Colors.red : KawAIColors.cream,
+                  border: Border.all(
+                    color: _isRecording ? Colors.white : KawAIColors.softGold,
+                    width: 6,
+                  ),
+                  boxShadow: KawAIShadows.soft,
                 ),
                 child: Icon(
                   _isRecording ? Icons.stop : Icons.videocam,
                   size: 46,
-                  color: _isRecording ? Colors.white : const Color(0xFF00782B),
+                  color: _isRecording ? Colors.white : KawAIColors.deepTeal,
                 ),
               ),
             ),
@@ -473,13 +565,14 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
                 height: 56,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.3),
-                  border: Border.all(color: Colors.white, width: 3),
+                  color: KawAIColors.softGold.withOpacity(0.92),
+                  border: Border.all(color: KawAIColors.cream, width: 3),
+                  boxShadow: KawAIShadows.soft,
                 ),
                 child: const Icon(
                   Icons.video_library,
                   size: 28,
-                  color: Colors.white,
+                  color: KawAIColors.deepTeal,
                 ),
               ),
             ),

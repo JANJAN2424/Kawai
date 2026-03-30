@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:kamai/screens/login_page.dart';
+import 'package:kamai/theme/kawai_theme.dart';
 import 'package:path_provider/path_provider.dart';
 
 class LandingPage extends StatefulWidget {
@@ -76,12 +77,17 @@ class _LandingPageState extends State<LandingPage> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
           title: const Text(
             'User Agreement',
-            style: TextStyle(fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: KawAIColors.deepTeal,
+            ),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -111,16 +117,16 @@ class _LandingPageState extends State<LandingPage> {
                 const SizedBox(height: 10),
                 Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF00782B).withOpacity(0.06),
+                    color: KawAIColors.mint.withOpacity(0.7),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFF00782B).withOpacity(0.12),
+                      color: KawAIColors.deepTeal.withOpacity(0.12),
                     ),
                   ),
                   child: CheckboxListTile(
                     value: isChecked,
                     controlAffinity: ListTileControlAffinity.leading,
-                    activeColor: const Color(0xFF00782B),
+                    activeColor: KawAIColors.deepTeal,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     title: const Text(
                       'I have read and agree to the user agreement.',
@@ -142,14 +148,17 @@ class _LandingPageState extends State<LandingPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Decline'),
+              child: const Text(
+                'Decline',
+                style: TextStyle(color: KawAIColors.mutedInk),
+              ),
             ),
             ElevatedButton(
               onPressed: isChecked
                   ? () => Navigator.pop(dialogContext, true)
                   : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00782B),
+                backgroundColor: KawAIColors.deepTeal,
                 foregroundColor: Colors.white,
               ),
               child: const Text('Accept'),
@@ -209,101 +218,153 @@ class _LandingPageState extends State<LandingPage> {
         : 'Review Agreement';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF00782B),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Spacer(flex: 2),
-
-                Container(
-                  width: 120,
-                  height: 120,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: KawAIGradients.appBackground),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Image.asset(
-                      'assets/icon.png',
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: const Icon(
-                            Icons.sign_language,
-                            size: 60,
-                            color: Colors.white,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                const Text(
-                  'Your AI Sign Language Translator',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w300,
-                  ),
-                ),
-
-                const Spacer(flex: 3),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF40D06F),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    color: Colors.white.withOpacity(0.9),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: Colors.white.withOpacity(0.85)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: KawAIColors.deepTeal.withOpacity(0.14),
+                        blurRadius: 24,
+                        offset: const Offset(0, 14),
                       ),
-                      elevation: 0,
-                    ),
-                    onPressed: _isAgreementLoading ? null : _handleProceed,
-                    child: Text(
-                      buttonLabel,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 124,
+                        height: 124,
+                        decoration: BoxDecoration(
+                          gradient: KawAIGradients.hero,
+                          borderRadius: BorderRadius.circular(28),
+                          boxShadow: [
+                            BoxShadow(
+                              color: KawAIColors.deepTeal.withOpacity(0.18),
+                              blurRadius: 18,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: Image.asset(
+                              'assets/icon.png',
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Container(
+                                  decoration: BoxDecoration(
+                                    color: KawAIColors.deepTeal.withOpacity(0.9),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: const Icon(
+                                    Icons.sign_language_rounded,
+                                    size: 60,
+                                    color: KawAIColors.softGold,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 24),
+                      const Text(
+                        'KawAI',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w800,
+                          color: KawAIColors.deepTeal,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Your AI Sign Language Translator',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: KawAIColors.gold,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: KawAIColors.cream.withOpacity(0.92),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: KawAIColors.softGold.withOpacity(0.45),
+                          ),
+                        ),
+                        child: const Text(
+                          'Practice sign language with AI tools, learning modules, and accessible app guidance built around the KawAI experience.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.45,
+                            color: KawAIColors.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: KawAIColors.deepTeal,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            elevation: 0,
+                          ),
+                          onPressed: _isAgreementLoading ? null : _handleProceed,
+                          child: Text(
+                            buttonLabel,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: _isAgreementLoading
+                            ? null
+                            : _showUserAgreementDialog,
+                        child: Text(
+                          _hasAcceptedAgreement
+                              ? 'Review User Agreement'
+                              : 'Read User Agreement',
+                          style: const TextStyle(
+                            color: KawAIColors.deepTeal,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-
-                const SizedBox(height: 12),
-
-                TextButton(
-                  onPressed: _isAgreementLoading
-                      ? null
-                      : _showUserAgreementDialog,
-                  child: Text(
-                    _hasAcceptedAgreement
-                        ? 'Review User Agreement'
-                        : 'Read User Agreement',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 38),
-              ],
+              ),
             ),
           ),
         ),
@@ -329,7 +390,7 @@ class _AgreementPoint extends StatelessWidget {
             child: Icon(
               Icons.check_circle_rounded,
               size: 16,
-              color: Color(0xFF00782B),
+              color: KawAIColors.deepTeal,
             ),
           ),
           const SizedBox(width: 10),

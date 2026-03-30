@@ -47,7 +47,7 @@ class _LettersScreenState extends State<LettersScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: const Color(0xFF123D4A),
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -84,7 +84,7 @@ class _LettersScreenState extends State<LettersScreen> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 14.0),
                 child: Material(
-                  color: const Color(0xFF00782B),
+                  color: const Color(0xFF123D4A),
                   borderRadius: BorderRadius.circular(20),
                   elevation: 8,
                   shadowColor: Colors.black.withOpacity(0.4),
@@ -193,7 +193,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: const Color(0xFF123D4A),
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -364,7 +364,7 @@ class _LessonNavButton extends StatelessWidget {
     final isEnabled = onPressed != null;
 
     return Material(
-      color: isEnabled ? const Color(0xFF00782B) : Colors.white12,
+      color: isEnabled ? const Color(0xFF123D4A) : Colors.white12,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onPressed,

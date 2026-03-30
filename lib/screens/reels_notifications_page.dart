@@ -110,8 +110,8 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
 
   Color _iconColorFor(ReelsUserNotification notification) {
     return switch (notification.type) {
-      ReelsNotificationType.follow => const Color(0xFF00782B),
-      ReelsNotificationType.comment => const Color(0xFF0E9F6E),
+      ReelsNotificationType.follow => const Color(0xFF123D4A),
+      ReelsNotificationType.comment => const Color(0xFF123D4A),
       ReelsNotificationType.like => const Color(0xFFE53935),
     };
   }
@@ -138,7 +138,7 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       width: 54,
       height: 54,
       decoration: const BoxDecoration(
-        color: Color(0xFF00782B),
+        color: Color(0xFF123D4A),
         shape: BoxShape.circle,
       ),
       child: Center(
@@ -244,7 +244,7 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
                         width: 8,
                         height: 8,
                         decoration: const BoxDecoration(
-                          color: Color(0xFF00782B),
+                          color: Color(0xFF123D4A),
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -274,7 +274,7 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
             ),
             child: const Icon(
               Icons.notifications_none_rounded,
-              color: Color(0xFF00782B),
+              color: Color(0xFF123D4A),
               size: 42,
             ),
           ),
@@ -310,7 +310,7 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5FBF6),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF00782B),
+        backgroundColor: const Color(0xFF123D4A),
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
