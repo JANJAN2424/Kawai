@@ -181,21 +181,13 @@ class _AIKamScreenState extends State<AIKamScreen> {
   static const double _imageStd = 127.5;
   static const double _predictionListThreshold = 0.10;
   static const double _displayPredictionThreshold = 0.25;
-  static const double _stablePredictionThreshold = 0.55;
-  static const double _predictionLockThreshold = 0.85;
   static const double _nothingConfidenceThreshold = 0.55;
   static const double _nothingDominanceMargin = 0.12;
   static const double _lowLightLumaThreshold = 72.0;
-  static const int _numResults = 3;
-  static const int _stableWindowSize = 4;
-  static const int _requiredStableMatches = 3;
+  static const int _numResults = 1;
   static const int _frameQualitySampleStride = 12;
   static const ResolutionPreset _cameraResolution = ResolutionPreset.medium;
-  static const Duration _minimumInferenceInterval = Duration(milliseconds: 220);
-  static const Duration _predictionHoldDuration = Duration(seconds: 2);
   static const Offset _autoMeteringPoint = Offset(0.5, 0.5);
-
-  final List<_PredictionEntry> _recentLetterPredictions = <_PredictionEntry>[];
 
   CameraController? _cameraController;
   Interpreter? _interpreter;
@@ -209,7 +201,6 @@ class _AIKamScreenState extends State<AIKamScreen> {
   int _inputHeight = 0;
   int _inputChannels = 0;
   int _outputElementCount = 0;
-  int _cameraRotationDegrees = 0;
   bool _mirrorCurrentCameraInput = true;
   CameraLensDirection _preferredLensDirection = CameraLensDirection.front;
 
@@ -223,21 +214,19 @@ class _AIKamScreenState extends State<AIKamScreen> {
   bool _isSwitchingCamera = false;
   bool _isDisposed = false;
   bool _isPermissionPermanentlyDenied = false;
-  DateTime? _lastInferenceStartedAt;
-  Timer? _predictionLockTimer;
-  _PredictionEntry? _lockedPrediction;
   // Invalidate stale camera callbacks when the controller is recreated.
   int _cameraSessionId = 0;
   _AiKamScreenPhase _screenPhase = _AiKamScreenPhase.initializing;
   int _smoothedInferenceMillis = 0;
 
-  String _statusMessage = 'Initializing hand sign detector...';
+  String _statusMessage = 'Initializing gesture analyzer...';
   String _detectedGesture = '--';
   List<_PredictionEntry> _latestPredictions = const <_PredictionEntry>[];
   bool _isLowLight = false;
   final bool _mirrorFrontCameraInput = true;
 
-  bool get _isPredictionLocked => _lockedPrediction != null;
+  bool get _hasAnalysisResults =>
+      _latestPredictions.isNotEmpty || _detectedGesture != '--';
 
   String get _previewQualityLabel =>
       _cameraResolution == ResolutionPreset.medium
@@ -247,33 +236,20 @@ class _AIKamScreenState extends State<AIKamScreen> {
       : 'Clear Preview';
 
   String get _modeLabel =>
-      _isPredictionLocked ? 'Locked' : (_isPredicting ? 'Scanning' : 'Live');
+      _isPredicting ? 'Analyzing' : (_hasAnalysisResults ? 'Captured' : 'Ready');
 
   String get _cameraLabel =>
       _preferredLensDirection == CameraLensDirection.front
       ? 'Front Camera'
       : 'Back Camera';
 
-  String get _lightingLabel => _isLowLight ? 'Low Light' : 'Lighting OK';
+  String get _lightingLabel => !_hasAnalysisResults
+      ? 'Awaiting Capture'
+      : (_isLowLight ? 'Low Light' : 'Lighting OK');
 
   String get _latencyLabel => _smoothedInferenceMillis <= 0
-      ? 'Warming Up'
+      ? 'Awaiting Run'
       : '$_smoothedInferenceMillis ms';
-
-  Duration get _effectiveInferenceInterval {
-    if (_smoothedInferenceMillis <= 0) {
-      return _minimumInferenceInterval;
-    }
-
-    final adaptiveMillis = math.min(
-      420,
-      math.max(
-        _minimumInferenceInterval.inMilliseconds,
-        _smoothedInferenceMillis + 40,
-      ),
-    );
-    return Duration(milliseconds: adaptiveMillis);
-  }
 
   @override
   void initState() {
@@ -285,7 +261,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
     _mutateState(() {
       _screenPhase = _AiKamScreenPhase.initializing;
       _isSwitchingCamera = true;
-      _statusMessage = 'Initializing hand sign detector...';
+      _statusMessage = 'Initializing gesture analyzer...';
     });
 
     try {
@@ -297,7 +273,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
           _isSwitchingCamera = false;
           _statusMessage = permissionStatus.isPermanentlyDenied
               ? 'Camera access is permanently denied. Open Settings to enable it.'
-              : 'Camera permission is required to detect hand signs.';
+              : 'Camera permission is required to capture hand signs.';
         });
         return;
       }
@@ -312,7 +288,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
       _mutateState(() {
         _screenPhase = _AiKamScreenPhase.ready;
         _isSwitchingCamera = false;
-        _statusMessage = 'Center your hand and hold the sign steady.';
+        _statusMessage = 'Frame your hand sign, then capture an image.';
       });
     } catch (e, stackTrace) {
       debugPrint('AI Kam initialization error: $e\n$stackTrace');
@@ -323,7 +299,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
       _mutateState(() {
         _screenPhase = _AiKamScreenPhase.error;
         _isSwitchingCamera = false;
-        _statusMessage = 'Failed to initialize hand sign detection.';
+        _statusMessage = 'Failed to initialize gesture analysis.';
       });
     }
   }
@@ -456,31 +432,19 @@ class _AIKamScreenState extends State<AIKamScreen> {
         return;
       }
 
-      _cameraRotationDegrees = controller.description.sensorOrientation % 360;
       _mirrorCurrentCameraInput =
           controller.description.lensDirection == CameraLensDirection.front &&
           _mirrorFrontCameraInput;
-
-      await controller.startImageStream(
-        (CameraImage image) => _processCameraImage(image, sessionId),
-      );
-      if (!_isCameraSessionActive(sessionId)) {
-        await _disposeCameraController(controller);
-        return;
-      }
-
-      _releasePredictionLock();
-      _recentLetterPredictions.clear();
       _mutateState(() {
         _cameraController = controller;
         _preferredLensDirection = selectedCamera.lensDirection;
         _screenPhase = _AiKamScreenPhase.ready;
         _isSwitchingCamera = false;
-        _lastInferenceStartedAt = null;
         _latestPredictions = const <_PredictionEntry>[];
         _detectedGesture = '--';
         _isLowLight = false;
         _smoothedInferenceMillis = 0;
+        _statusMessage = 'Frame your hand sign, then capture an image.';
       });
     } catch (e, stackTrace) {
       debugPrint('AI Kam camera start error: $e\n$stackTrace');
@@ -594,105 +558,97 @@ class _AIKamScreenState extends State<AIKamScreen> {
     return !_isDisposed && sessionId == _cameraSessionId;
   }
 
-  void _processCameraImage(CameraImage image, int sessionId) {
-    if (!_isCameraSessionActive(sessionId) ||
+  Future<void> _captureAndAnalyzeImage() async {
+    final controller = _cameraController;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        controller.value.isTakingPicture ||
         !_isInterpreterReady ||
         _isPredicting ||
-        _isPredictionLocked) {
+        _isSwitchingCamera) {
       return;
     }
 
-    final now = DateTime.now();
-    final lastInferenceStartedAt = _lastInferenceStartedAt;
-    if (lastInferenceStartedAt != null &&
-        now.difference(lastInferenceStartedAt) < _effectiveInferenceInterval) {
-      return;
-    }
+    _mutateState(() {
+      _isPredicting = true;
+      _statusMessage = 'Capturing image...';
+    });
 
-    _lastInferenceStartedAt = now;
-    unawaited(_runInferenceOnFrame(image, sessionId));
-  }
-
-  Future<void> _runInferenceOnFrame(CameraImage image, int sessionId) async {
-    if (_interpreter == null ||
-        !_isInterpreterReady ||
-        !_isCameraSessionActive(sessionId)) {
-      return;
-    }
-
-    _isPredicting = true;
     final stopwatch = Stopwatch()..start();
 
     try {
-      final frameQuality = _analyzeFrameQuality(image);
-      final preparedImage = _prepareImage(image: image);
-      if (!_isCameraSessionActive(sessionId)) {
+      final capturedImage = await controller.takePicture();
+      if (_isDisposed) {
         return;
       }
 
+      final imageBytes = await capturedImage.readAsBytes();
+      if (_isDisposed) {
+        return;
+      }
+
+      final decodedImage = img.decodeImage(imageBytes);
+      if (decodedImage == null) {
+        throw StateError('Unable to decode the captured image.');
+      }
+
+      final normalizedImage = _normalizeCapturedImage(decodedImage);
+      final frameQuality = _analyzeCapturedImageQuality(normalizedImage);
+      final preparedImage = _prepareCapturedImage(image: normalizedImage);
       final predictions = await _runModelOnPreparedImage(
         preparedImage: preparedImage,
       );
-      if (!_isCameraSessionActive(sessionId)) {
+      if (_isDisposed) {
         return;
       }
 
       final topPrediction = _topPrediction(predictions);
       final livePrediction = _bestGesturePrediction(predictions);
-      final detectedGesture = _resolveStableGesture(livePrediction);
-
-      if (_shouldLockPrediction(
-        livePrediction: livePrediction,
-        detectedGesture: detectedGesture,
-      )) {
-        _lockPrediction(prediction: livePrediction!, predictions: predictions);
-        return;
-      }
-
+      final detectedGesture = _resolveCapturedGesture(livePrediction);
+      final isLowLight = frameQuality.averageLuma < _lowLightLumaThreshold;
       final statusMessage = _buildStatusMessage(
         topPrediction: topPrediction,
         livePrediction: livePrediction,
         detectedGesture: detectedGesture,
-        isLowLight: frameQuality.averageLuma < _lowLightLumaThreshold,
+        isLowLight: isLowLight,
       );
 
       _updateUiState(
         detectedGesture: detectedGesture,
         predictions: predictions,
         statusMessage: statusMessage,
-        isLowLight: frameQuality.averageLuma < _lowLightLumaThreshold,
+        isLowLight: isLowLight,
       );
     } catch (e, stackTrace) {
-      debugPrint('AI Kam inference error: $e\n$stackTrace');
-      if (_isCameraSessionActive(sessionId)) {
-        _setStatus('Unable to process camera frames for hand sign detection.');
-      }
+      debugPrint('AI Kam capture analysis error: $e\n$stackTrace');
+      _setStatus('Unable to capture and analyze the current hand sign.');
     } finally {
       stopwatch.stop();
       _recordInferenceDuration(stopwatch.elapsedMilliseconds);
-      _isPredicting = false;
+      _mutateState(() {
+        _isPredicting = false;
+      });
     }
   }
 
-  img.Image _prepareImage({required CameraImage image}) {
-    final rgbImage = _convertCameraImageToRgb(image);
-    final rotatedImage = _cameraRotationDegrees == 0
-        ? rgbImage
-        : img.copyRotate(rgbImage, angle: _cameraRotationDegrees);
-    final normalizedImage = _mirrorCurrentCameraInput
-        ? img.flipHorizontal(rotatedImage)
-        : rotatedImage;
+  img.Image _normalizeCapturedImage(img.Image image) {
+    final orientedImage = img.bakeOrientation(image);
+    return _mirrorCurrentCameraInput
+        ? img.flipHorizontal(orientedImage)
+        : orientedImage;
+  }
 
+  img.Image _prepareCapturedImage({required img.Image image}) {
     if (_inputWidth == _inputHeight) {
       return img.copyResizeCropSquare(
-        normalizedImage,
+        image,
         size: _inputWidth,
         interpolation: img.Interpolation.linear,
       );
     }
 
     return img.copyResize(
-      normalizedImage,
+      image,
       width: _inputWidth,
       height: _inputHeight,
       interpolation: img.Interpolation.linear,
@@ -871,32 +827,13 @@ class _AIKamScreenState extends State<AIKamScreen> {
     return null;
   }
 
-  String _resolveStableGesture(_PredictionEntry? livePrediction) {
+  String _resolveCapturedGesture(_PredictionEntry? livePrediction) {
     if (livePrediction == null ||
         livePrediction.confidence < _displayPredictionThreshold) {
-      _recentLetterPredictions.clear();
       return '--';
     }
 
-    _recentLetterPredictions.add(livePrediction);
-    if (_recentLetterPredictions.length > _stableWindowSize) {
-      _recentLetterPredictions.removeAt(0);
-    }
-
-    final strongMatches = _recentLetterPredictions
-        .where(
-          (prediction) =>
-              prediction.label == livePrediction.label &&
-              prediction.confidence >= _stablePredictionThreshold,
-        )
-        .length;
-
-    if (livePrediction.confidence >= _stablePredictionThreshold &&
-        strongMatches >= _requiredStableMatches) {
-      return livePrediction.displayLabel;
-    }
-
-    return '--';
+    return livePrediction.displayLabel;
   }
 
   bool _isNothingPredictionDominant({
@@ -925,46 +862,6 @@ class _AIKamScreenState extends State<AIKamScreen> {
             _nothingDominanceMargin;
   }
 
-  bool _shouldLockPrediction({
-    required _PredictionEntry? livePrediction,
-    required String detectedGesture,
-  }) {
-    if (livePrediction == null || detectedGesture == '--') {
-      return false;
-    }
-
-    return livePrediction.confidence >= _predictionLockThreshold &&
-        detectedGesture == livePrediction.displayLabel;
-  }
-
-  void _lockPrediction({
-    required _PredictionEntry prediction,
-    required List<_PredictionEntry> predictions,
-  }) {
-    _predictionLockTimer?.cancel();
-    _lockedPrediction = prediction;
-    _recentLetterPredictions.clear();
-    _predictionLockTimer = Timer(
-      _predictionHoldDuration,
-      _releasePredictionLock,
-    );
-
-    _updateUiState(
-      detectedGesture: prediction.displayLabel,
-      predictions: predictions,
-      statusMessage:
-          'Locked ${prediction.displayLabel} for ${_predictionHoldDuration.inSeconds}s.',
-      isLowLight: _isLowLight,
-    );
-  }
-
-  void _releasePredictionLock() {
-    _predictionLockTimer?.cancel();
-    _predictionLockTimer = null;
-    _lockedPrediction = null;
-    _recentLetterPredictions.clear();
-  }
-
   String _buildStatusMessage({
     required _PredictionEntry? topPrediction,
     required _PredictionEntry? livePrediction,
@@ -972,86 +869,44 @@ class _AIKamScreenState extends State<AIKamScreen> {
     required bool isLowLight,
   }) {
     if (detectedGesture != '--') {
-      return 'Detected hand sign: $detectedGesture';
+      return isLowLight
+          ? 'Detected hand sign: $detectedGesture. Lighting was low, so another capture may improve accuracy.'
+          : 'Detected hand sign: $detectedGesture';
     }
 
     if (isLowLight) {
-      return 'Lighting is low. Move to a brighter spot and keep your hand centered.';
+      return 'The captured image is dim. Move to a brighter spot and try again.';
     }
 
     if (topPrediction?.displayLabel == 'NOTHING' &&
         topPrediction!.confidence >= _nothingConfidenceThreshold) {
-      return 'No hand sign detected. Bring one hand closer and reduce background clutter.';
+      return 'No clear hand sign detected in the captured image. Move closer and reduce background clutter.';
     }
 
     if (livePrediction == null ||
         livePrediction.confidence < _displayPredictionThreshold) {
-      return 'No confident hand sign detected.';
+      return 'No confident hand sign detected in the captured image.';
     }
 
-    return 'Hold ${livePrediction.displayLabel} steady...';
+    return 'Top candidate is ${livePrediction.displayLabel}. Capture again if you want another read.';
   }
 
-  img.Image _convertCameraImageToRgb(CameraImage image) {
-    if (image.planes.length < 3) {
-      throw UnsupportedError(
-        'Expected YUV420 camera image with 3 planes, got ${image.planes.length}.',
-      );
-    }
-
-    final width = image.width;
-    final height = image.height;
-    final rgbImage = img.Image(width: width, height: height);
-
-    final yPlane = image.planes[0];
-    final uPlane = image.planes[1];
-    final vPlane = image.planes[2];
-
-    final yBytes = yPlane.bytes;
-    final uBytes = uPlane.bytes;
-    final vBytes = vPlane.bytes;
-
-    final yRowStride = yPlane.bytesPerRow;
-    final uvRowStride = uPlane.bytesPerRow;
-    final uvPixelStride = uPlane.bytesPerPixel ?? 1;
-
-    for (var y = 0; y < height; y++) {
-      final yRowOffset = y * yRowStride;
-      final uvRowOffset = (y >> 1) * uvRowStride;
-
-      for (var x = 0; x < width; x++) {
-        final yIndex = yRowOffset + x;
-        final uvIndex = uvRowOffset + (x >> 1) * uvPixelStride;
-
-        final yValue = yBytes[yIndex].toDouble();
-        final uValue = uBytes[uvIndex].toDouble() - 128.0;
-        final vValue = vBytes[uvIndex].toDouble() - 128.0;
-
-        final red = (yValue + 1.402 * vValue).round().clamp(0, 255);
-        final green = (yValue - 0.344136 * uValue - 0.714136 * vValue)
-            .round()
-            .clamp(0, 255);
-        final blue = (yValue + 1.772 * uValue).round().clamp(0, 255);
-
-        rgbImage.setPixelRgb(x, y, red, green, blue);
-      }
-    }
-
-    return rgbImage;
-  }
-
-  _FrameQuality _analyzeFrameQuality(CameraImage image) {
-    final yPlane = image.planes.first;
-    final yBytes = yPlane.bytes;
-    final yRowStride = yPlane.bytesPerRow;
+  _FrameQuality _analyzeCapturedImageQuality(img.Image image) {
+    final rgbBytes = image.getBytes(order: img.ChannelOrder.rgb);
+    final rowStride = image.width * 3;
 
     var lumaTotal = 0.0;
     var sampleCount = 0;
 
     for (var y = 0; y < image.height; y += _frameQualitySampleStride) {
-      final yRowOffset = y * yRowStride;
+      final rowOffset = y * rowStride;
       for (var x = 0; x < image.width; x += _frameQualitySampleStride) {
-        lumaTotal += yBytes[yRowOffset + x];
+        final pixelOffset = rowOffset + (x * 3);
+        lumaTotal +=
+            (rgbBytes[pixelOffset] +
+                rgbBytes[pixelOffset + 1] +
+                rgbBytes[pixelOffset + 2]) /
+            3.0;
         sampleCount++;
       }
     }
@@ -1178,14 +1033,11 @@ class _AIKamScreenState extends State<AIKamScreen> {
   }
 
   void _clearPredictions() {
-    _releasePredictionLock();
-    _recentLetterPredictions.clear();
-
     _mutateState(() {
       _detectedGesture = '--';
       _latestPredictions = const <_PredictionEntry>[];
-      _statusMessage =
-          'Prediction view cleared. Point a hand sign at the camera.';
+      _isLowLight = false;
+      _statusMessage = 'Analysis cleared. Capture a hand sign when ready.';
     });
   }
 
@@ -1193,7 +1045,6 @@ class _AIKamScreenState extends State<AIKamScreen> {
   void dispose() {
     _isDisposed = true;
     _cameraSessionId++;
-    _predictionLockTimer?.cancel();
     final controller = _cameraController;
     _cameraController = null;
     unawaited(_disposeCameraController(controller));
@@ -1222,7 +1073,10 @@ class _AIKamScreenState extends State<AIKamScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: IconButton.filledTonal(
-                onPressed: _isSwitchingCamera || _availableCameras.length < 2
+                onPressed:
+                    _isSwitchingCamera ||
+                        _isPredicting ||
+                        _availableCameras.length < 2
                     ? null
                     : _toggleCamera,
                 tooltip: 'Switch camera',
@@ -1232,11 +1086,10 @@ class _AIKamScreenState extends State<AIKamScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: IconButton.filledTonal(
-                onPressed:
-                    (_latestPredictions.isEmpty && _detectedGesture == '--')
+                onPressed: !_hasAnalysisResults || _isPredicting
                     ? null
                     : _clearPredictions,
-                tooltip: 'Clear predictions',
+                tooltip: 'Clear analysis',
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ),
@@ -1268,6 +1121,9 @@ class _AIKamScreenState extends State<AIKamScreen> {
             : maxPanelWidth;
         final sidePanelWidth = isWideLayout
             ? math.min(maxPanelWidth * 0.34, 360.0).toDouble()
+            : maxPanelWidth;
+        final capturePanelWidth = isWideLayout
+            ? math.min(maxPanelWidth, 560.0).toDouble()
             : maxPanelWidth;
 
         return Stack(
@@ -1307,26 +1163,45 @@ class _AIKamScreenState extends State<AIKamScreen> {
                     const Spacer(),
                     Align(
                       alignment: Alignment.bottomCenter,
-                      child: isWideLayout
-                          ? Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 16,
-                              runSpacing: 16,
-                              children: [
-                                SizedBox(
-                                  width: heroPanelWidth,
-                                  child: _buildHeroPanel(context),
-                                ),
-                                SizedBox(
-                                  width: sidePanelWidth,
-                                  child: _buildPredictionsPanel(context),
-                                ),
-                              ],
-                            )
-                          : SizedBox(
-                              width: maxPanelWidth,
-                              child: _buildCompactBottomPanel(context),
+                      child: SizedBox(
+                        width: maxPanelWidth,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: capturePanelWidth,
+                              ),
+                              child: _buildCapturePanel(
+                                context,
+                                isWideLayout: isWideLayout,
+                              ),
                             ),
+                            const SizedBox(height: 16),
+                            if (isWideLayout)
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 16,
+                                runSpacing: 16,
+                                children: [
+                                  SizedBox(
+                                    width: heroPanelWidth,
+                                    child: _buildHeroPanel(context),
+                                  ),
+                                  SizedBox(
+                                    width: sidePanelWidth,
+                                    child: _buildPredictionsPanel(context),
+                                  ),
+                                ],
+                              )
+                            else
+                              SizedBox(
+                                width: maxPanelWidth,
+                                child: _buildCompactBottomPanel(context),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1338,6 +1213,12 @@ class _AIKamScreenState extends State<AIKamScreen> {
                 accentColor: colorScheme.primary,
                 label: 'Switching camera...',
               ),
+            if (_isPredicting)
+              _buildBusyOverlay(
+                context,
+                accentColor: const Color(0xFF8AF1C5),
+                label: 'Analyzing captured image...',
+              ),
           ],
         );
       },
@@ -1345,7 +1226,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
   }
 
   Widget _buildHeaderChips() {
-    final modeColor = _isPredictionLocked
+    final modeColor = _isPredicting
         ? const Color(0xFFFFD870)
         : const Color(0xFF8AF1C5);
 
@@ -1385,9 +1266,11 @@ class _AIKamScreenState extends State<AIKamScreen> {
             duration: const Duration(milliseconds: 220),
             child: _StatusChip(
               key: ValueKey<String>(_modeLabel),
-              icon: _isPredictionLocked
-                  ? Icons.lock_rounded
-                  : Icons.bolt_rounded,
+              icon: _isPredicting
+                  ? Icons.hourglass_top_rounded
+                  : _hasAnalysisResults
+                  ? Icons.photo_camera_back_rounded
+                  : Icons.camera_alt_rounded,
               label: _modeLabel,
               accentColor: modeColor,
             ),
@@ -1397,18 +1280,96 @@ class _AIKamScreenState extends State<AIKamScreen> {
     );
   }
 
+  Widget _buildCapturePanel(
+    BuildContext context, {
+    required bool isWideLayout,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    final canCapture = !_isPredicting && !_isSwitchingCamera;
+    final buttonLabel = _isPredicting
+        ? 'Analyzing...'
+        : _hasAnalysisResults
+        ? 'Capture Again'
+        : 'Capture Gesture';
+
+    final button = FilledButton.icon(
+      onPressed: canCapture ? _captureAndAnalyzeImage : null,
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      ),
+      icon: Icon(
+        _isPredicting ? Icons.hourglass_top_rounded : Icons.camera_alt_rounded,
+      ),
+      label: Text(buttonLabel),
+    );
+
+    return _GlassPanel(
+      padding: const EdgeInsets.all(20),
+      child: isWideLayout
+          ? Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Capture Then Analyze',
+                        style: textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Take a single snapshot of the hand sign, then run the gesture model on that captured image.',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: Colors.white.withOpacity(0.82),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 18),
+                button,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Capture Then Analyze',
+                  style: textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Frame your hand sign, capture one image, and let the model analyze that snapshot.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: Colors.white.withOpacity(0.82),
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(width: double.infinity, child: button),
+              ],
+            ),
+    );
+  }
+
   Widget _buildCompactBottomPanel(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final predictions = _parsedPredictionEntries();
     final visiblePredictions = predictions
         .where((prediction) => prediction.displayLabel != 'NOTHING')
-        .take(2)
+        .take(1)
         .toList(growable: false);
-    final primaryPrediction =
-        _lockedPrediction ?? _bestGesturePrediction(predictions);
+    final primaryPrediction = _bestGesturePrediction(predictions);
     final confidence = primaryPrediction?.confidence ?? 0.0;
     final candidateLabel = primaryPrediction?.displayLabel ?? 'WAITING';
-    final highlightColor = _isPredictionLocked
+    final highlightColor = _isPredicting
         ? const Color(0xFFFFD870)
         : const Color(0xFF8AF1C5);
 
@@ -1424,7 +1385,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Live Recognition',
+                  'Snapshot Analysis',
                   style: textTheme.titleMedium?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -1494,7 +1455,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
           if (visiblePredictions.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(
-              'Top Predictions',
+              'Top Prediction',
               style: textTheme.labelLarge?.copyWith(
                 color: Colors.white70,
                 fontWeight: FontWeight.w700,
@@ -1517,6 +1478,15 @@ class _AIKamScreenState extends State<AIKamScreen> {
                   ),
               ],
             ),
+          ] else ...[
+            const SizedBox(height: 16),
+            Text(
+              'Capture a gesture to see the model output.',
+              style: textTheme.bodySmall?.copyWith(
+                color: Colors.white.withOpacity(0.78),
+                height: 1.4,
+              ),
+            ),
           ],
         ],
       ),
@@ -1526,11 +1496,10 @@ class _AIKamScreenState extends State<AIKamScreen> {
   Widget _buildHeroPanel(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final predictions = _parsedPredictionEntries();
-    final primaryPrediction =
-        _lockedPrediction ?? _bestGesturePrediction(predictions);
+    final primaryPrediction = _bestGesturePrediction(predictions);
     final confidence = primaryPrediction?.confidence ?? 0.0;
     final candidateLabel = primaryPrediction?.displayLabel ?? 'WAITING';
-    final highlightColor = _isPredictionLocked
+    final highlightColor = _isPredicting
         ? const Color(0xFFFFD870)
         : const Color(0xFF8AF1C5);
 
@@ -1558,7 +1527,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Live Recognition',
+                      'Snapshot Analysis',
                       style: textTheme.titleMedium?.copyWith(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
@@ -1645,14 +1614,12 @@ class _AIKamScreenState extends State<AIKamScreen> {
                 accentColor: const Color(0xFF9AD7FF),
               ),
               _buildMetricChip(
-                icon: _isPredictionLocked
-                    ? Icons.lock_rounded
-                    : Icons.bolt_rounded,
+                icon: _isPredicting
+                    ? Icons.hourglass_top_rounded
+                    : Icons.photo_camera_back_rounded,
                 label: 'Mode',
                 value: _modeLabel,
-                accentColor: _isPredictionLocked
-                    ? const Color(0xFFFFD870)
-                    : const Color(0xFF8AF1C5),
+                accentColor: highlightColor,
               ),
             ],
           ),
@@ -1685,13 +1652,13 @@ class _AIKamScreenState extends State<AIKamScreen> {
           Text(
             primaryPrediction == null
                 ? _isLowLight
-                      ? 'Lighting is low right now. A brighter view will improve detection.'
-                      : 'Keep your hand centered, well lit, and within the frame.'
-                : _isPredictionLocked
-                ? 'High-confidence output is temporarily frozen to reduce flicker.'
+                      ? 'The latest capture was dim. Add more light and capture again for a cleaner read.'
+                      : 'Keep your hand centered, well lit, and tap capture when you are ready.'
+                : _isPredicting
+                ? 'Processing the latest captured image through the gesture model.'
                 : _isLowLight
-                ? 'Hold the gesture steady and add more light for better stability.'
-                : 'Hold the gesture still for a moment to let it stabilize.',
+                ? 'The latest capture was a little dim. Try another shot in brighter light if the result looks off.'
+                : 'The latest result stays on screen until you capture another image.',
             style: textTheme.bodySmall?.copyWith(
               color: Colors.white.withOpacity(0.78),
               height: 1.45,
@@ -1716,7 +1683,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Top Predictions',
+            'Top Prediction',
             style: textTheme.titleMedium?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.w700,
@@ -1724,7 +1691,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Live model scores rendered as confidence bars for faster scanning.',
+            'Scores from the most recently captured image.',
             style: textTheme.bodySmall?.copyWith(
               color: Colors.white.withOpacity(0.78),
               height: 1.4,
@@ -1741,7 +1708,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
                 border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
               child: Text(
-                'Waiting for a confident gesture...',
+                'Capture a hand gesture to analyze it.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: Colors.white.withOpacity(0.78),
                 ),
