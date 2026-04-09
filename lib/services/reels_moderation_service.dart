@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/services/gemini_moderation_service.dart';
+import 'package:kamai/services/reels_user_notification_service.dart';
 
 class ReelModerationTarget {
   const ReelModerationTarget({required this.ownerUid, required this.fileName});
@@ -114,10 +115,9 @@ class ReelsModerationService {
   static const int maxCommentLength = 240;
   static const int _whereInChunkSize = 10;
   static const Set<String> _hiddenReelStatuses = <String>{
-    'pending_ai_review',
     'blocked',
     'rejected',
-    'needs_review',
+    'removed',
   };
   static const Set<String> _hiddenCommentStatuses = <String>{
     'blocked',
@@ -190,10 +190,12 @@ class ReelsModerationService {
       'fileName': fileName,
       'videoName': videoName,
       'contentType': 'video',
-      'visibilityStatus': 'hidden',
+      'visibilityStatus': 'public',
       'moderationStatus': 'pending_ai_review',
       'moderationStage': 'client_submission',
       'moderationSource': 'local_policy_bootstrap',
+      'moderationSummary':
+          'Uploaded successfully. Gemini review is running in the background.',
       'moderationReasons': const <String>[],
       'aiReviewPending': true,
       'updatedAt': timestamp,
@@ -223,27 +225,32 @@ class ReelsModerationService {
       debugPrint(
         'Gemini video moderation failed for $ownerUid/$fileName: $error',
       );
+    } finally {
+      aiService.dispose();
     }
 
     if (aiResult == null) {
       await ref.set({
-        'visibilityStatus': 'hidden',
+        'visibilityStatus': 'public',
         'moderationStatus': 'needs_review',
         'aiReviewPending': false,
         'moderationStage': 'manual_review_required',
+        'moderationSource': 'gemini_unavailable',
         'moderationSummary':
-            'Gemini moderation is unavailable, so this reel requires manual review.',
+            'Gemini moderation is unavailable, so the reel was published and sent for admin review.',
+        'updatedAt': FieldValue.serverTimestamp(),
         'moderationUpdatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       await AdminContentService.createReviewAlert(
         contentType: 'video',
         title: videoName,
-        message: 'A new reel is waiting for admin review.',
+        message:
+            'A new reel is live, but Gemini moderation was unavailable and needs admin review.',
         sourcePath: ref.path,
         ownerUid: ownerUid,
         aiDecision: 'needs_review',
         aiSummary:
-            'Gemini moderation is unavailable, so manual review is required.',
+            'Gemini moderation is unavailable, so the reel is live until an admin reviews it.',
         categories: const <String>['manual_review_required'],
         metadata: <String, dynamic>{
           'fileName': fileName,
@@ -251,9 +258,9 @@ class ReelsModerationService {
         },
       );
       return const ReelModerationReviewResult(
-        isVisible: false,
+        isVisible: true,
         feedbackMessage:
-            'Uploaded successfully. Your reel is waiting for admin review.',
+            'Uploaded successfully. Your reel is live while admins verify it manually.',
       );
     }
 
@@ -268,6 +275,7 @@ class ReelsModerationService {
         'moderationReasons': aiResult.categories,
         'moderationConfidence': aiResult.confidence,
         'detectedLanguages': aiResult.detectedLanguages,
+        'updatedAt': FieldValue.serverTimestamp(),
         'moderationUpdatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       return const ReelModerationReviewResult(
@@ -276,22 +284,36 @@ class ReelsModerationService {
       );
     }
 
+    final shouldHideReel = aiResult.isBlocked;
     await ref.set({
-      'visibilityStatus': 'hidden',
-      'moderationStatus': 'needs_review',
+      'visibilityStatus': shouldHideReel ? 'hidden' : 'public',
+      'moderationStatus': shouldHideReel ? 'blocked' : 'needs_review',
       'aiReviewPending': false,
-      'moderationStage': 'gemini_flagged',
+      'moderationStage': shouldHideReel ? 'gemini_blocked' : 'gemini_flagged',
       'moderationSource': 'gemini',
       'moderationSummary': aiResult.summary,
       'moderationReasons': aiResult.categories,
       'moderationConfidence': aiResult.confidence,
       'detectedLanguages': aiResult.detectedLanguages,
+      'updatedAt': FieldValue.serverTimestamp(),
       'moderationUpdatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await ReelsUserNotificationService.addModerationNotification(
+      userId: ownerUid,
+      contentType: 'video',
+      action: 'flagged',
+      fileName: fileName,
+      videoName: videoName,
+      message: shouldHideReel
+          ? 'Your reel violates the community guidelines and was hidden for admin review.'
+          : 'Your reel may violate the community guidelines and was flagged for admin review.',
+    );
     await AdminContentService.createReviewAlert(
       contentType: 'video',
       title: videoName,
-      message: 'A reel was flagged and hidden for review.',
+      message: shouldHideReel
+          ? 'A reel was blocked by Gemini and hidden for review.'
+          : 'A reel was flagged by Gemini and needs admin review.',
       sourcePath: ref.path,
       ownerUid: ownerUid,
       aiDecision: aiResult.decision.name,
@@ -304,10 +326,11 @@ class ReelsModerationService {
       },
     );
 
-    return const ReelModerationReviewResult(
-      isVisible: false,
-      feedbackMessage:
-          'Uploaded successfully. Your reel was hidden until an admin reviews it.',
+    return ReelModerationReviewResult(
+      isVisible: !shouldHideReel,
+      feedbackMessage: shouldHideReel
+          ? 'Uploaded successfully, but your reel was hidden after Gemini flagged it as unsafe.'
+          : 'Uploaded successfully. Gemini flagged your reel for admin review, but it remains live unless an admin removes it.',
     );
   }
 
@@ -469,6 +492,8 @@ class ReelsModerationService {
       );
     } catch (error) {
       debugPrint('Gemini comment moderation failed: $error');
+    } finally {
+      aiService.dispose();
     }
 
     if (aiResult == null || aiResult.isApproved) {

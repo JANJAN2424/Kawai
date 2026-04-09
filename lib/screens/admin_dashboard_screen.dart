@@ -28,7 +28,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   void initState() {
     super.initState();
     _accessFuture = AppAccessService.ensureCurrentUserAccess();
-    _tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTabIndex.clamp(0, 4));
+    _tabs = TabController(
+      length: 5,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 4),
+    );
   }
 
   @override
@@ -163,9 +167,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this video?'),
-        content: Text('This permanently deletes ${item.videoName}, its file, comments, likes, and related alerts.'),
+        content: Text(
+          'This permanently deletes ${item.videoName}, its file, comments, likes, and related alerts.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
@@ -223,9 +232,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), backgroundColor: color),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
   }
 
   Future<T?> _showRootDialog<T>(WidgetBuilder builder) {
@@ -254,10 +263,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Admin Dashboard',
-              overflow: TextOverflow.ellipsis,
-            ),
+            const Text('Admin Dashboard', overflow: TextOverflow.ellipsis),
             if (!compact) ...[
               const SizedBox(height: 4),
               Text(
@@ -318,10 +324,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               unselectedLabelColor: Colors.white70,
               tabs: const [
                 Tab(icon: Icon(Icons.grid_view_rounded), text: 'Overview'),
-                Tab(
-                  icon: Icon(Icons.ondemand_video_rounded),
-                  text: 'Videos',
-                ),
+                Tab(icon: Icon(Icons.ondemand_video_rounded), text: 'Videos'),
                 Tab(icon: Icon(Icons.fact_check_rounded), text: 'Review'),
                 Tab(
                   icon: Icon(Icons.notifications_active_rounded),
@@ -348,7 +351,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           );
         }
         if (snapshot.data?.isAdmin != true) {
-          return const Scaffold(body: Center(child: Text('Admin access only.')));
+          return const Scaffold(
+            body: Center(child: Text('Admin access only.')),
+          );
         }
         return Scaffold(
           backgroundColor: KawAIColors.mist,
@@ -358,7 +363,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFE7F4EF), Color(0xFFF7FBF8), Color(0xFFFFF7E8)],
+                colors: [
+                  Color(0xFFE7F4EF),
+                  Color(0xFFF7FBF8),
+                  Color(0xFFFFF7E8),
+                ],
               ),
             ),
             child: SafeArea(
@@ -412,15 +421,17 @@ class _OverviewTab extends StatelessWidget {
     return StreamBuilder<AdminOverviewStats>(
       stream: AdminContentService.overviewStatsStream(),
       builder: (context, snapshot) {
-        final stats = snapshot.data ?? const AdminOverviewStats(
-          pendingReviews: 0,
-          unreadAlerts: 0,
-          activeAnnouncements: 0,
-          totalUsers: 0,
-          totalVideos: 0,
-          liveVideos: 0,
-          hiddenVideos: 0,
-        );
+        final stats =
+            snapshot.data ??
+            const AdminOverviewStats(
+              pendingReviews: 0,
+              unreadAlerts: 0,
+              activeAnnouncements: 0,
+              totalUsers: 0,
+              totalVideos: 0,
+              liveVideos: 0,
+              hiddenVideos: 0,
+            );
         final statCards = [
           _Stat(
             title: 'Pending review',
@@ -453,10 +464,10 @@ class _OverviewTab extends StatelessWidget {
             note: 'Tracked uploads',
           ),
           _Stat(
-            title: 'Live videos',
+            title: 'Visible videos',
             value: stats.liveVideos,
             color: KawAIColors.jade,
-            note: '${stats.hiddenVideos} hidden',
+            note: '${stats.hiddenVideos} hidden or blocked',
           ),
         ];
 
@@ -578,10 +589,7 @@ class _HeroChipData {
 }
 
 class _AnnouncementDraft {
-  const _AnnouncementDraft({
-    required this.title,
-    required this.message,
-  });
+  const _AnnouncementDraft({required this.title, required this.message});
 
   final String title;
   final String message;
@@ -698,20 +706,23 @@ class _VideosTabState extends State<_VideosTab> {
 
   List<AdminVideoItem> _filterItems(List<AdminVideoItem> items) {
     final q = _searchController.text.trim().toLowerCase();
-    return items.where((item) {
-      final byState = switch (_filter) {
-        'live' => item.isLive,
-        'review' => item.needsReview,
-        'hidden' => !item.isLive,
-        _ => true,
-      };
-      final byQuery = q.isEmpty ||
-          item.videoName.toLowerCase().contains(q) ||
-          item.ownerName.toLowerCase().contains(q) ||
-          item.ownerEmail.toLowerCase().contains(q) ||
-          item.fileName.toLowerCase().contains(q);
-      return byState && byQuery;
-    }).toList(growable: false);
+    return items
+        .where((item) {
+          final byState = switch (_filter) {
+            'live' => item.isLive,
+            'review' => item.needsReview,
+            'hidden' => !item.isLive,
+            _ => true,
+          };
+          final byQuery =
+              q.isEmpty ||
+              item.videoName.toLowerCase().contains(q) ||
+              item.ownerName.toLowerCase().contains(q) ||
+              item.ownerEmail.toLowerCase().contains(q) ||
+              item.fileName.toLowerCase().contains(q);
+          return byState && byQuery;
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -724,10 +735,9 @@ class _VideosTabState extends State<_VideosTab> {
             children: [
               Text(
                 'Uploaded videos',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(color: KawAIColors.deepTeal),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(color: KawAIColors.deepTeal),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -742,17 +752,19 @@ class _VideosTabState extends State<_VideosTab> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: ['all', 'live', 'review', 'hidden'].map((item) {
-                  return ChoiceChip(
-                    label: Text(
-                      item == 'all'
-                          ? 'All'
-                          : item[0].toUpperCase() + item.substring(1),
-                    ),
-                    selected: _filter == item,
-                    onSelected: (_) => setState(() => _filter = item),
-                  );
-                }).toList(growable: false),
+                children: ['all', 'live', 'review', 'hidden']
+                    .map((item) {
+                      return ChoiceChip(
+                        label: Text(
+                          item == 'all'
+                              ? 'All'
+                              : item[0].toUpperCase() + item.substring(1),
+                        ),
+                        selected: _filter == item,
+                        onSelected: (_) => setState(() => _filter = item),
+                      );
+                    })
+                    .toList(growable: false),
               ),
             ],
           ),
@@ -764,9 +776,7 @@ class _VideosTabState extends State<_VideosTab> {
             builder: (context, snapshot) {
               if (!snapshot.hasData) {
                 return const Center(
-                  child: CircularProgressIndicator(
-                    color: KawAIColors.deepTeal,
-                  ),
+                  child: CircularProgressIndicator(color: KawAIColors.deepTeal),
                 );
               }
 
@@ -776,7 +786,9 @@ class _VideosTabState extends State<_VideosTab> {
                   child: Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
-                      child: Text('No videos match the current search and filter.'),
+                      child: Text(
+                        'No videos match the current search and filter.',
+                      ),
                     ),
                   ),
                 );
@@ -802,9 +814,7 @@ class _VideosTabState extends State<_VideosTab> {
                             if (compact) ...[
                               Text(
                                 item.videoName,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
+                                style: Theme.of(context).textTheme.titleLarge
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                               const SizedBox(height: 8),
@@ -858,9 +868,9 @@ class _VideosTabState extends State<_VideosTab> {
                                         const SizedBox(height: 4),
                                         Text(
                                           'File: ${item.fileName}',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
                                         ),
                                       ],
                                     ),
@@ -883,7 +893,9 @@ class _VideosTabState extends State<_VideosTab> {
                                         ),
                                         _pill(
                                           item.moderationStatus,
-                                          KawAIColors.softGold.withOpacity(0.35),
+                                          KawAIColors.softGold.withOpacity(
+                                            0.35,
+                                          ),
                                           KawAIColors.deepTeal,
                                         ),
                                       ],
@@ -934,10 +946,13 @@ class _VideosTabState extends State<_VideosTab> {
                                   onPressed: () {
                                     showDialog<void>(
                                       context: context,
-                                      builder: (_) => _VideoPreviewDialog(item: item),
+                                      builder: (_) =>
+                                          _VideoPreviewDialog(item: item),
                                     );
                                   },
-                                  icon: const Icon(Icons.play_circle_outline_rounded),
+                                  icon: const Icon(
+                                    Icons.play_circle_outline_rounded,
+                                  ),
                                   label: const Text('Preview'),
                                 ),
                                 FilledButton.icon(
@@ -955,10 +970,14 @@ class _VideosTabState extends State<_VideosTab> {
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: () => widget.onDelete(item),
-                                  icon: const Icon(Icons.delete_outline_rounded),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                  ),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: Colors.red.shade700,
-                                    side: BorderSide(color: Colors.red.shade200),
+                                    side: BorderSide(
+                                      color: Colors.red.shade200,
+                                    ),
                                   ),
                                   label: const Text('Delete'),
                                 ),
@@ -991,45 +1010,130 @@ class _ReviewTab extends StatelessWidget {
       stream: AdminContentService.flaggedContentStream(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator(color: KawAIColors.deepTeal));
+          return const Center(
+            child: CircularProgressIndicator(color: KawAIColors.deepTeal),
+          );
         }
         final items = snapshot.data!;
         if (items.isEmpty) {
-          return const _Shell(child: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('No flagged content is waiting for review.'))));
+          return const _Shell(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No flagged content is waiting for review.'),
+              ),
+            ),
+          );
         }
         return ListView.separated(
           itemCount: items.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final item = items[index];
-            return _Shell(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  final reporterDisplayName =
+                      item.metadata['reporterDisplayName']?.toString().trim() ??
+                      '';
+                  final reporterUsername =
+                      item.metadata['reporterUsername']?.toString().trim() ??
+                      '';
+                  final reporterEmail =
+                      item.metadata['reporterEmail']?.toString().trim() ?? '';
+                  final reportReason =
+                      item.metadata['reportReason']?.toString().trim() ?? '';
+                  return _Shell(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _pill(item.contentType.toUpperCase(), KawAIColors.softGold.withOpacity(0.4), KawAIColors.deepTeal),
-                      _pill(item.aiDecision, Colors.red.withOpacity(0.12), Colors.red.shade700),
+                      _pill(
+                        item.contentType.toUpperCase(),
+                        KawAIColors.softGold.withOpacity(0.4),
+                        KawAIColors.deepTeal,
+                      ),
+                      _pill(
+                        item.aiDecision,
+                        Colors.red.withOpacity(0.12),
+                        Colors.red.shade700,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(item.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  Text(
+                    item.title,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   if (item.previewText.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(item.previewText),
                   ],
                   if (item.aiSummary.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Text(item.aiSummary, style: Theme.of(context).textTheme.bodyMedium),
+                    Text(
+                      item.aiSummary,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                  if (reporterDisplayName.isNotEmpty ||
+                      reporterUsername.isNotEmpty ||
+                      reporterEmail.isNotEmpty ||
+                      reportReason.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: KawAIColors.mint.withOpacity(0.4),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: KawAIColors.deepTeal.withOpacity(0.12),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'User report details',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  color: KawAIColors.deepTeal,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                          if (reporterDisplayName.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text('Reporter: $reporterDisplayName'),
+                          ],
+                          if (reporterUsername.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Username: @${reporterUsername.replaceFirst('@', '')}',
+                            ),
+                          ],
+                          if (reporterEmail.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text('Email: $reporterEmail'),
+                          ],
+                          if (reportReason.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text('Reason: $reportReason'),
+                          ],
+                        ],
+                      ),
+                    ),
                   ],
                   if (item.categories.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: item.categories.map((e) => Chip(label: Text(e))).toList(growable: false),
+                      children: item.categories
+                          .map((e) => Chip(label: Text(e)))
+                          .toList(growable: false),
                     ),
                   ],
                   const SizedBox(height: 14),
@@ -1130,7 +1234,8 @@ class _AlertsTab extends StatelessWidget {
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
             final item = items[index];
-            final target = item.metadata['target']?.toString().trim().toLowerCase() ?? '';
+            final target =
+                item.metadata['target']?.toString().trim().toLowerCase() ?? '';
             return _Shell(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -1140,7 +1245,8 @@ class _AlertsTab extends StatelessWidget {
                     children: [
                       Text(
                         item.title,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
                               color: KawAIColors.deepTeal,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1148,7 +1254,10 @@ class _AlertsTab extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(item.message),
                       const SizedBox(height: 6),
-                      Text(_dt(item.createdAt), style: Theme.of(context).textTheme.bodySmall),
+                      Text(
+                        _dt(item.createdAt),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ],
                   );
 
@@ -1163,7 +1272,8 @@ class _AlertsTab extends StatelessWidget {
                         ),
                       if (!item.isRead)
                         FilledButton.tonal(
-                          onPressed: () => AdminContentService.markNotificationRead(item.id),
+                          onPressed: () =>
+                              AdminContentService.markNotificationRead(item.id),
                           child: const Text('Mark read'),
                         ),
                     ],
@@ -1264,10 +1374,9 @@ class _AnnouncementTab extends StatelessWidget {
             children: [
               Text(
                 'Publish dashboard announcement',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(color: KawAIColors.deepTeal),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(color: KawAIColors.deepTeal),
               ),
               const SizedBox(height: 8),
               Text(
@@ -1277,14 +1386,18 @@ class _AnnouncementTab extends StatelessWidget {
               const SizedBox(height: 14),
               TextField(
                 controller: titleController,
-                decoration: const InputDecoration(labelText: 'Announcement title'),
+                decoration: const InputDecoration(
+                  labelText: 'Announcement title',
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: messageController,
                 minLines: 4,
                 maxLines: 6,
-                decoration: const InputDecoration(labelText: 'Announcement message'),
+                decoration: const InputDecoration(
+                  labelText: 'Announcement message',
+                ),
               ),
               const SizedBox(height: 16),
               Align(
@@ -1314,96 +1427,103 @@ class _AnnouncementTab extends StatelessWidget {
               );
             }
             return Column(
-              children: items.map((item) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _Shell(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final compact = constraints.maxWidth < 700;
-                        final content = Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
+              children: items
+                  .map((item) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _Shell(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final compact = constraints.maxWidth < 700;
+                            final content = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  item.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(
-                                        color: KawAIColors.deepTeal,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            color: KawAIColors.deepTeal,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                    _pill(
+                                      item.isActive ? 'Active' : 'Inactive',
+                                      item.isActive
+                                          ? KawAIColors.mint
+                                          : Colors.grey.shade200,
+                                      item.isActive
+                                          ? KawAIColors.jade
+                                          : KawAIColors.mutedInk,
+                                    ),
+                                  ],
                                 ),
-                                _pill(
-                                  item.isActive ? 'Active' : 'Inactive',
-                                  item.isActive
-                                      ? KawAIColors.mint
-                                      : Colors.grey.shade200,
-                                  item.isActive
-                                      ? KawAIColors.jade
-                                      : KawAIColors.mutedInk,
+                                const SizedBox(height: 8),
+                                Text(item.message),
+                              ],
+                            );
+
+                            final actions = Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                TextButton(
+                                  onPressed: () => onEdit(item),
+                                  child: const Text('Edit'),
+                                ),
+                                if (item.isActive)
+                                  TextButton(
+                                    onPressed: () =>
+                                        AdminContentService.deactivateAnnouncement(
+                                          item.id,
+                                        ),
+                                    child: const Text('Deactivate'),
+                                  ),
+                                TextButton(
+                                  onPressed: () => onDelete(item),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.red.shade700,
+                                  ),
+                                  child: const Text('Delete'),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(item.message),
-                          ],
-                        );
+                            );
 
-                        final actions = Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            TextButton(
-                              onPressed: () => onEdit(item),
-                              child: const Text('Edit'),
-                            ),
-                            if (item.isActive)
-                              TextButton(
-                                onPressed: () => AdminContentService.deactivateAnnouncement(item.id),
-                                child: const Text('Deactivate'),
-                              ),
-                            TextButton(
-                              onPressed: () => onDelete(item),
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.red.shade700,
-                              ),
-                              child: const Text('Delete'),
-                            ),
-                          ],
-                        );
+                            if (compact) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  content,
+                                  const SizedBox(height: 12),
+                                  actions,
+                                ],
+                              );
+                            }
 
-                        if (compact) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              content,
-                              const SizedBox(height: 12),
-                              actions,
-                            ],
-                          );
-                        }
-
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: content),
-                            const SizedBox(width: 12),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 220),
-                              child: actions,
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                );
-              }).toList(growable: false),
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: content),
+                                const SizedBox(width: 12),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 220,
+                                  ),
+                                  child: actions,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    );
+                  })
+                  .toList(growable: false),
             );
           },
         ),
@@ -1520,22 +1640,20 @@ class _VideoPreviewDialogState extends State<_VideoPreviewDialog> {
                             ),
                           )
                         : _error != null
-                            ? ColoredBox(
-                                color: Colors.black,
-                                child: Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Text(
-                                      _error!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
+                        ? ColoredBox(
+                            color: Colors.black,
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  _error!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Colors.white),
                                 ),
-                              )
-                            : Video(controller: _controller!),
+                              ),
+                            ),
+                          )
+                        : Video(controller: _controller!),
                   ),
                 ),
               ],
@@ -1548,7 +1666,11 @@ class _VideoPreviewDialogState extends State<_VideoPreviewDialog> {
 }
 
 class _HeroChip extends StatelessWidget {
-  const _HeroChip({required this.icon, required this.title, required this.subtitle});
+  const _HeroChip({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
 
   final IconData icon;
   final String title;
@@ -1573,9 +1695,20 @@ class _HeroChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(subtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white.withOpacity(0.82))),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Colors.white.withOpacity(0.82),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1586,7 +1719,12 @@ class _HeroChip extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.title, required this.value, required this.color, required this.note});
+  const _Stat({
+    required this.title,
+    required this.value,
+    required this.color,
+    required this.note,
+  });
 
   final String title;
   final int value;
@@ -1599,16 +1737,31 @@ class _Stat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(width: 14, height: 14, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
           const SizedBox(height: 12),
           TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: 0, end: value.toDouble()),
             duration: const Duration(milliseconds: 420),
             curve: Curves.easeOutCubic,
-            builder: (context, animated, _) => Text(animated.round().toString(), style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: KawAIColors.deepTeal, fontWeight: FontWeight.w900)),
+            builder: (context, animated, _) => Text(
+              animated.round().toString(),
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: KawAIColors.deepTeal,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
           const SizedBox(height: 4),
-          Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 6),
           Text(note, style: Theme.of(context).textTheme.bodySmall),
         ],
@@ -1639,8 +1792,14 @@ class _Shell extends StatelessWidget {
 Widget _pill(String label, Color background, Color foreground) {
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
-    child: Text(label, style: TextStyle(color: foreground, fontWeight: FontWeight.w800)),
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(color: foreground, fontWeight: FontWeight.w800),
+    ),
   );
 }
 

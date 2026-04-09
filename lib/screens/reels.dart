@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:kamai/customlibrary/custom_library.dart';
 import 'package:kamai/screens/reels_notifications_page.dart';
 import 'package:kamai/screens/reels_profile_page.dart';
+import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
@@ -180,7 +181,7 @@ final _reelsCacheManager = _ReelsCacheManager();
 
 enum _ReelsFeedTab { forYou, following }
 
-enum _ReelOwnerAction { delete }
+enum _ReelAction { delete, report }
 
 // ─── ReelsPage ────────────────────────────────────────────────────────────────
 
@@ -568,6 +569,122 @@ class _ReelsPageState extends State<ReelsPage> {
     return currentUserId != null && currentUserId == reel.uid;
   }
 
+  bool _canReportReel(_ReelItem reel) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    return currentUserId != null && currentUserId != reel.uid;
+  }
+
+  Future<String?> _showReportReasonDialog({
+    required String title,
+    required String hintText,
+  }) async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: Text(title),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 240,
+              decoration: InputDecoration(hintText: hintText),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final reason = controller.text.trim();
+                  if (reason.isEmpty) {
+                    return;
+                  }
+                  Navigator.of(dialogContext).pop(reason);
+                },
+                child: const Text('Send report'),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _reportReel(int index) async {
+    if (index < 0 || index >= _reels.length) {
+      return;
+    }
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      _showSnackBar(
+        'You must be logged in to report reels.',
+        backgroundColor: Colors.red,
+      );
+      return;
+    }
+
+    final reel = _reels[index];
+    if (!_canReportReel(reel)) {
+      return;
+    }
+
+    final reason = await _showReportReasonDialog(
+      title: 'Report reel',
+      hintText: 'Tell the admin why this reel should be reviewed.',
+    );
+    if (!mounted || reason == null || reason.trim().isEmpty) {
+      return;
+    }
+
+    final emailPrefix =
+        currentUser.email != null && currentUser.email!.isNotEmpty
+        ? currentUser.email!.split('@').first.trim()
+        : null;
+    try {
+      final reporterProfile = await ReelsSocialService.loadUserProfile(
+        uid: currentUser.uid,
+        fallbackDisplayName: currentUser.displayName,
+        fallbackUsername: emailPrefix,
+        fallbackProfileImageUrl: currentUser.photoURL,
+      );
+      await AdminContentService.submitUserReport(
+        reporterUid: currentUser.uid,
+        contentType: 'video',
+        targetPath: ReelsModerationService.reelRef(
+          reel.uid,
+          reel.fileName,
+        ).path,
+        reason: reason,
+        contentOwnerUid: reel.uid,
+        title: 'User report for ${reel.videoName}',
+        previewText: 'Reel: ${reel.videoName}',
+        reporterDisplayName: reporterProfile.displayName,
+        reporterUsername: reporterProfile.username,
+        reporterEmail: currentUser.email,
+        metadata: <String, dynamic>{
+          'fileName': reel.fileName,
+          'videoName': reel.videoName,
+          'reelOwnerUid': reel.uid,
+          'reportedContentType': 'reel',
+        },
+      );
+      _showSnackBar('Report sent to the admin for review.');
+    } catch (error) {
+      _showSnackBar(
+        'Unable to send the report right now.',
+        backgroundColor: Colors.red,
+      );
+    }
+  }
+
   Future<void> _deleteReel(int index) async {
     if (index < 0 || index >= _reels.length) {
       return;
@@ -619,7 +736,10 @@ class _ReelsPageState extends State<ReelsPage> {
     setState(() => reel.isDeleteBusy = true);
     try {
       reel.disposePlayer();
-      await ReelsSocialService.deleteReel(ownerUid: reel.uid, fileName: reel.fileName);
+      await ReelsSocialService.deleteReel(
+        ownerUid: reel.uid,
+        fileName: reel.fileName,
+      );
       if (!mounted) {
         return;
       }
@@ -1262,7 +1382,9 @@ class _ReelsPageState extends State<ReelsPage> {
             onOpenComments: () => _openComments(index),
             onOpenProfile: () => _openProfile(_reels[index]),
             canDeleteReel: _canDeleteReel(_reels[index]),
+            canReportReel: _canReportReel(_reels[index]),
             onDeleteReel: () => _deleteReel(index),
+            onReportReel: () => _reportReel(index),
           );
         },
       ),
@@ -1629,7 +1751,9 @@ class _ReelCard extends StatefulWidget {
   final VoidCallback onOpenComments;
   final VoidCallback onOpenProfile;
   final bool canDeleteReel;
+  final bool canReportReel;
   final Future<void> Function()? onDeleteReel;
+  final Future<void> Function()? onReportReel;
 
   const _ReelCard({
     required this.reel,
@@ -1639,7 +1763,9 @@ class _ReelCard extends StatefulWidget {
     required this.onOpenComments,
     required this.onOpenProfile,
     required this.canDeleteReel,
+    required this.canReportReel,
     this.onDeleteReel,
+    this.onReportReel,
   });
 
   @override
@@ -1870,30 +1996,52 @@ class _ReelCardState extends State<_ReelCard> {
                     ],
                   ),
                 ),
-                if (widget.canDeleteReel) ...[
+                if (widget.canDeleteReel || widget.canReportReel) ...[
                   const SizedBox(height: 24),
-                  PopupMenuButton<_ReelOwnerAction>(
+                  PopupMenuButton<_ReelAction>(
                     enabled:
-                        !widget.reel.isDeleteBusy && widget.onDeleteReel != null,
+                        (!widget.reel.isDeleteBusy &&
+                            widget.onDeleteReel != null) ||
+                        widget.onReportReel != null,
                     color: const Color(0xFF1F1F1F),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                     onSelected: (action) {
-                      if (action == _ReelOwnerAction.delete &&
+                      if (action == _ReelAction.delete &&
                           widget.onDeleteReel != null) {
                         unawaited(widget.onDeleteReel!());
+                      } else if (action == _ReelAction.report &&
+                          widget.onReportReel != null) {
+                        unawaited(widget.onReportReel!());
                       }
                     },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem<_ReelOwnerAction>(
-                        value: _ReelOwnerAction.delete,
-                        child: Text(
-                          'Delete reel',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ],
+                    itemBuilder: (context) {
+                      final items = <PopupMenuEntry<_ReelAction>>[];
+                      if (widget.canReportReel) {
+                        items.add(
+                          const PopupMenuItem<_ReelAction>(
+                            value: _ReelAction.report,
+                            child: Text(
+                              'Report reel',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        );
+                      }
+                      if (widget.canDeleteReel) {
+                        items.add(
+                          const PopupMenuItem<_ReelAction>(
+                            value: _ReelAction.delete,
+                            child: Text(
+                              'Delete reel',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        );
+                      }
+                      return items;
+                    },
                     icon: widget.reel.isDeleteBusy
                         ? const SizedBox(
                             width: 26,

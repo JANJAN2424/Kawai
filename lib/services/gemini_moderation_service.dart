@@ -33,6 +33,12 @@ class GeminiModerationService {
   GeminiModerationService({http.Client? client})
     : _client = client ?? http.Client();
 
+  static const String _moderationApiKeyFromEnvironment = String.fromEnvironment(
+    'GEMINI_MODERATION_API_KEY',
+  );
+  static const String _moderationModelFromEnvironment = String.fromEnvironment(
+    'GEMINI_MODERATION_MODEL',
+  );
   static const String _apiKeyFromEnvironment = String.fromEnvironment(
     'GEMINI_API_KEY',
   );
@@ -46,10 +52,8 @@ class GeminiModerationService {
   final http.Client _client;
   Future<_GeminiModerationConfig>? _configFuture;
 
-  Future<bool> hasUsableConfiguration() async {
-    final config = await _loadConfig();
-    return config.isConfigured;
-  }
+  Future<bool> hasUsableConfiguration() async =>
+      (await _loadConfig()).isConfigured;
 
   Future<GeminiModerationResult?> tryAnalyzeText({
     required String content,
@@ -213,7 +217,9 @@ class GeminiModerationService {
         'needs_review';
     final decision = switch (decisionRaw) {
       'approve' => GeminiModerationDecision.approve,
+      'approved' => GeminiModerationDecision.approve,
       'block' => GeminiModerationDecision.block,
+      'blocked' => GeminiModerationDecision.block,
       _ => GeminiModerationDecision.needsReview,
     };
 
@@ -221,14 +227,8 @@ class GeminiModerationService {
       decision: decision,
       confidence: (decoded['confidence'] as num?)?.toDouble() ?? 0.5,
       summary: (decoded['summary'] as String?)?.trim() ?? 'Needs review.',
-      categories: ((decoded['categories'] as List?) ?? const <dynamic>[])
-          .map((item) => item.toString().trim())
-          .where((item) => item.isNotEmpty)
-          .toList(growable: false),
-      detectedLanguages: ((decoded['languages'] as List?) ?? const <dynamic>[])
-          .map((item) => item.toString().trim())
-          .where((item) => item.isNotEmpty)
-          .toList(growable: false),
+      categories: _parseStringList(decoded['categories']),
+      detectedLanguages: _parseStringList(decoded['languages']),
       rawResponse: rawText,
     );
   }
@@ -279,6 +279,7 @@ $titleLine$contentLine Review for:
 - spam or scams
 
 Important:
+- For media, inspect spoken audio, visible hand gestures, and overall video context.
 - Support English, Tagalog, and Bisaya/Cebuano.
 - Avoid false positives on normal sign-language education content.
 - Only flag hand-sign content when there is clear unsafe context.
@@ -292,16 +293,19 @@ languages: string array
 ''';
   }
 
-  Future<_GeminiModerationConfig> _loadConfig() {
-    return _configFuture ??= _resolveConfig();
-  }
+  Future<_GeminiModerationConfig> _loadConfig() =>
+      _configFuture ??= _resolveConfig();
 
   Future<_GeminiModerationConfig> _resolveConfig() async {
     final assetConfig = await _loadAssetConfig();
     final apiKey =
+        _sanitizeApiKey(_moderationApiKeyFromEnvironment) ??
+        _sanitizeApiKey(assetConfig['moderationApiKey'] as String?) ??
         _sanitizeApiKey(_apiKeyFromEnvironment) ??
         _sanitizeApiKey(assetConfig['apiKey'] as String?);
     final model =
+        _sanitizeModel(_moderationModelFromEnvironment) ??
+        _sanitizeModel(assetConfig['moderationModel'] as String?) ??
         _sanitizeModel(_modelFromEnvironment) ??
         _sanitizeModel(assetConfig['model'] as String?) ??
         _defaultModel;
@@ -313,17 +317,22 @@ languages: string array
     try {
       final rawConfig = await rootBundle.loadString(_configAssetPath);
       final decoded = jsonDecode(rawConfig);
-      if (decoded is Map<String, dynamic>) {
-        return decoded;
-      }
       if (decoded is Map) {
-        return decoded.map((key, value) => MapEntry(key.toString(), value));
+        return Map<String, dynamic>.from(decoded);
       }
     } catch (_) {
       // Falls back to dart-define config.
     }
 
     return const <String, dynamic>{};
+  }
+
+  List<String> _parseStringList(Object? value) {
+    final items = value as List? ?? const [];
+    return items
+        .map((item) => item.toString().trim())
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
   }
 
   String? _sanitizeApiKey(String? value) {
@@ -333,6 +342,8 @@ languages: string array
     }
 
     const placeholderValues = <String>{
+      'PASTE_YOUR_MODERATION_GEMINI_API_KEY_HERE',
+      'YOUR_MODERATION_GEMINI_API_KEY',
       'PASTE_YOUR_GEMINI_API_KEY_HERE',
       'YOUR_GEMINI_API_KEY',
       'your_actual_key',

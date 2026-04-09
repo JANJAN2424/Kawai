@@ -4,10 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:kamai/screens/reels_profile_page.dart';
 
 class ReelsNotificationsPage extends StatefulWidget {
-  const ReelsNotificationsPage({
-    super.key,
-    required this.userId,
-  });
+  const ReelsNotificationsPage({super.key, required this.userId});
 
   final String userId;
 
@@ -77,20 +74,26 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       ReelsNotificationType.follow => '$actor started following you',
       ReelsNotificationType.comment => '$actor commented on your reel',
       ReelsNotificationType.like => '$actor liked your reel',
-      ReelsNotificationType.moderation => switch (
-        notification.moderationAction
-      ) {
-        'approved' => notification.contentType == 'comment'
-            ? 'Your comment was approved'
-            : 'Your reel was approved',
-        'deleted' => notification.contentType == 'comment'
-            ? 'Your comment was deleted'
-            : 'Your reel was deleted',
-        'removed' => notification.contentType == 'comment'
-            ? 'Your comment was removed'
-            : 'Your reel was removed',
-        _ => 'Admin updated your content',
-      },
+      ReelsNotificationType.moderation =>
+        switch (notification.moderationAction) {
+          'approved' =>
+            notification.contentType == 'comment'
+                ? 'Your comment was approved'
+                : 'Your reel was approved',
+          'flagged' =>
+            notification.contentType == 'comment'
+                ? 'Your comment violated the guidelines'
+                : 'Your reel violated the guidelines',
+          'deleted' =>
+            notification.contentType == 'comment'
+                ? 'Your comment was deleted'
+                : 'Your reel was deleted',
+          'removed' =>
+            notification.contentType == 'comment'
+                ? 'Your comment was removed'
+                : 'Your reel was removed',
+          _ => 'Admin updated your content',
+        },
     };
   }
 
@@ -142,14 +145,14 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       ReelsNotificationType.follow => Icons.person_add_alt_1_rounded,
       ReelsNotificationType.comment => Icons.chat_bubble_rounded,
       ReelsNotificationType.like => Icons.favorite_rounded,
-      ReelsNotificationType.moderation => switch (
-        notification.moderationAction
-      ) {
-        'approved' => Icons.verified_rounded,
-        'deleted' => Icons.delete_forever_rounded,
-        'removed' => Icons.gpp_bad_rounded,
-        _ => Icons.admin_panel_settings_rounded,
-      },
+      ReelsNotificationType.moderation =>
+        switch (notification.moderationAction) {
+          'approved' => Icons.verified_rounded,
+          'flagged' => Icons.gpp_bad_rounded,
+          'deleted' => Icons.delete_forever_rounded,
+          'removed' => Icons.gpp_bad_rounded,
+          _ => Icons.admin_panel_settings_rounded,
+        },
     };
   }
 
@@ -158,14 +161,14 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
       ReelsNotificationType.follow => const Color(0xFF123D4A),
       ReelsNotificationType.comment => const Color(0xFF123D4A),
       ReelsNotificationType.like => const Color(0xFFE53935),
-      ReelsNotificationType.moderation => switch (
-        notification.moderationAction
-      ) {
-        'approved' => const Color(0xFF00782B),
-        'deleted' => const Color(0xFFD32F2F),
-        'removed' => const Color(0xFFF57C00),
-        _ => const Color(0xFF123D4A),
-      },
+      ReelsNotificationType.moderation =>
+        switch (notification.moderationAction) {
+          'approved' => const Color(0xFF00782B),
+          'flagged' => const Color(0xFFD32F2F),
+          'deleted' => const Color(0xFFD32F2F),
+          'removed' => const Color(0xFFF57C00),
+          _ => const Color(0xFF123D4A),
+        },
     };
   }
 
@@ -384,10 +387,7 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
         elevation: 0,
         title: const Text(
           'Notifications',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
       ),
@@ -440,26 +440,22 @@ class _ReelsNotificationsPageState extends State<ReelsNotificationsPage> {
           if (notifications.isEmpty) {
             return RefreshIndicator(
               color: const Color(0xFF00782B),
-              onRefresh: () =>
-                  ReelsSocialService.markAllNotificationsRead(
-                    userId: widget.userId,
-                  ),
+              onRefresh: () => ReelsSocialService.markAllNotificationsRead(
+                userId: widget.userId,
+              ),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(bottom: bottomPadding),
-                children: [
-                  _buildEmptyState(),
-                ],
+                children: [_buildEmptyState()],
               ),
             );
           }
 
           return RefreshIndicator(
             color: const Color(0xFF00782B),
-            onRefresh: () =>
-                ReelsSocialService.markAllNotificationsRead(
-                  userId: widget.userId,
-                ),
+            onRefresh: () => ReelsSocialService.markAllNotificationsRead(
+              userId: widget.userId,
+            ),
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding),

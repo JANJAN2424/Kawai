@@ -8,6 +8,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
+import 'package:kamai/services/reels_user_notification_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -175,10 +176,12 @@ class ReelsComment {
     final data = snapshot.data() ?? <String, dynamic>{};
     final createdTimestamp = data['createdAt'];
     final updatedTimestamp = data['editedAt'] ?? data['updatedAt'];
-    final createdAt =
-        createdTimestamp is Timestamp ? createdTimestamp.toDate() : null;
-    final updatedAt =
-        updatedTimestamp is Timestamp ? updatedTimestamp.toDate() : null;
+    final createdAt = createdTimestamp is Timestamp
+        ? createdTimestamp.toDate()
+        : null;
+    final updatedAt = updatedTimestamp is Timestamp
+        ? updatedTimestamp.toDate()
+        : null;
     final rawUsername = (data['username'] as String?)?.trim() ?? 'user';
     final normalizedUsername = rawUsername.startsWith('@')
         ? rawUsername.substring(1)
@@ -233,7 +236,7 @@ class ReelsCommentUpdateResult {
 
 enum ReelsNotificationType { like, comment, follow, moderation }
 
-enum _CommentAction { edit, delete }
+enum _CommentAction { edit, delete, report }
 
 class ReelsUserNotification {
   const ReelsUserNotification({
@@ -608,9 +611,9 @@ class ReelsSocialService {
     required String fileName,
   }) async {
     try {
-      final snapshot = await _notificationsRef(ownerUid)
-          .where('fileName', isEqualTo: fileName)
-          .get();
+      final snapshot = await _notificationsRef(
+        ownerUid,
+      ).where('fileName', isEqualTo: fileName).get();
       if (snapshot.docs.isEmpty) {
         return;
       }
@@ -621,7 +624,9 @@ class ReelsSocialService {
       }
       await batch.commit();
     } catch (e) {
-      debugPrint('Deleting reel notifications failed for $ownerUid/$fileName: $e');
+      debugPrint(
+        'Deleting reel notifications failed for $ownerUid/$fileName: $e',
+      );
     }
   }
 
@@ -642,23 +647,25 @@ class ReelsSocialService {
       }
 
       final normalizedPreviousText = previousText?.trim();
-      final matchingDocs = snapshot.docs.where((doc) {
-        final data = doc.data();
-        final storedCommentId = (data['commentId'] as String?)?.trim();
-        if (storedCommentId != null && storedCommentId.isNotEmpty) {
-          return storedCommentId == commentId;
-        }
+      final matchingDocs = snapshot.docs
+          .where((doc) {
+            final data = doc.data();
+            final storedCommentId = (data['commentId'] as String?)?.trim();
+            if (storedCommentId != null && storedCommentId.isNotEmpty) {
+              return storedCommentId == commentId;
+            }
 
-        final storedActorUserId = (data['actorUserId'] as String?)?.trim();
-        if (storedActorUserId != actorUserId) {
-          return false;
-        }
+            final storedActorUserId = (data['actorUserId'] as String?)?.trim();
+            if (storedActorUserId != actorUserId) {
+              return false;
+            }
 
-        final storedCommentText = (data['commentText'] as String?)?.trim();
-        return normalizedPreviousText != null &&
-            normalizedPreviousText.isNotEmpty &&
-            storedCommentText == normalizedPreviousText;
-      }).toList(growable: false);
+            final storedCommentText = (data['commentText'] as String?)?.trim();
+            return normalizedPreviousText != null &&
+                normalizedPreviousText.isNotEmpty &&
+                storedCommentText == normalizedPreviousText;
+          })
+          .toList(growable: false);
 
       if (matchingDocs.isEmpty) {
         return;
@@ -694,23 +701,25 @@ class ReelsSocialService {
       }
 
       final normalizedPreviousText = previousText?.trim();
-      final matchingDocs = snapshot.docs.where((doc) {
-        final data = doc.data();
-        final storedCommentId = (data['commentId'] as String?)?.trim();
-        if (storedCommentId != null && storedCommentId.isNotEmpty) {
-          return storedCommentId == commentId;
-        }
+      final matchingDocs = snapshot.docs
+          .where((doc) {
+            final data = doc.data();
+            final storedCommentId = (data['commentId'] as String?)?.trim();
+            if (storedCommentId != null && storedCommentId.isNotEmpty) {
+              return storedCommentId == commentId;
+            }
 
-        final storedActorUserId = (data['actorUserId'] as String?)?.trim();
-        if (storedActorUserId != actorUserId) {
-          return false;
-        }
+            final storedActorUserId = (data['actorUserId'] as String?)?.trim();
+            if (storedActorUserId != actorUserId) {
+              return false;
+            }
 
-        final storedCommentText = (data['commentText'] as String?)?.trim();
-        return normalizedPreviousText != null &&
-            normalizedPreviousText.isNotEmpty &&
-            storedCommentText == normalizedPreviousText;
-      }).toList(growable: false);
+            final storedCommentText = (data['commentText'] as String?)?.trim();
+            return normalizedPreviousText != null &&
+                normalizedPreviousText.isNotEmpty &&
+                storedCommentText == normalizedPreviousText;
+          })
+          .toList(growable: false);
 
       if (matchingDocs.isEmpty) {
         return;
@@ -1253,6 +1262,16 @@ class ReelsSocialService {
           'commentId': commentRef.id,
         },
       );
+      await ReelsUserNotificationService.addModerationNotification(
+        userId: currentUserId,
+        contentType: 'comment',
+        action: 'flagged',
+        fileName: fileName,
+        videoName: videoName,
+        commentText: trimmedText,
+        message:
+            'Your comment may violate the community guidelines and is pending admin review.',
+      );
     } else if (ownerUid != currentUserId) {
       await _addNotification(
         ownerUid: ownerUid,
@@ -1409,6 +1428,16 @@ class ReelsSocialService {
           'edited': true,
         },
       );
+      await ReelsUserNotificationService.addModerationNotification(
+        userId: currentUserId,
+        contentType: 'comment',
+        action: 'flagged',
+        fileName: fileName,
+        videoName: videoName,
+        commentText: trimmedText,
+        message:
+            'Your edited comment may violate the community guidelines and is pending admin review.',
+      );
     } else if (ownerUid != currentUserId) {
       await _updateCommentNotificationsForComment(
         ownerUid: ownerUid,
@@ -1510,9 +1539,11 @@ class ReelsSocialService {
     }
 
     final reelRef = _reelRef(ownerUid, fileName);
-    final storageRef = _storage.ref().child('Recorded').child(ownerUid).child(
-      fileName,
-    );
+    final storageRef = _storage
+        .ref()
+        .child('Recorded')
+        .child(ownerUid)
+        .child(fileName);
 
     try {
       await storageRef.delete();
@@ -1667,6 +1698,104 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
     return currentUserId == comment.userId || currentUserId == widget.ownerUid;
   }
 
+  bool _canReportComment(ReelsComment comment) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    return currentUserId != null && currentUserId != comment.userId;
+  }
+
+  Future<String?> _showReportReasonDialog() {
+    final controller = TextEditingController();
+    return _showRootDialog<String>((dialogContext) {
+      return AlertDialog(
+        title: const Text('Report comment'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 5,
+          maxLength: 240,
+          decoration: const InputDecoration(
+            hintText: 'Tell the admin why this comment should be reviewed.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final reason = controller.text.trim();
+              if (reason.isEmpty) {
+                return;
+              }
+              Navigator.of(dialogContext).pop(reason);
+            },
+            child: const Text('Send report'),
+          ),
+        ],
+      );
+    }).whenComplete(controller.dispose);
+  }
+
+  Future<void> _reportComment(ReelsComment comment) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      _showSnackBar(
+        'You must be logged in to report comments.',
+        color: Colors.red,
+      );
+      return;
+    }
+    if (!_canReportComment(comment)) {
+      return;
+    }
+
+    final reason = await _showReportReasonDialog();
+    if (!mounted || reason == null || reason.trim().isEmpty) {
+      return;
+    }
+
+    final emailPrefix =
+        currentUser.email != null && currentUser.email!.isNotEmpty
+        ? currentUser.email!.split('@').first.trim()
+        : null;
+
+    try {
+      final reporterProfile = await ReelsSocialService.loadUserProfile(
+        uid: currentUser.uid,
+        fallbackDisplayName: currentUser.displayName,
+        fallbackUsername: emailPrefix,
+        fallbackProfileImageUrl: currentUser.photoURL,
+      );
+      await AdminContentService.submitUserReport(
+        reporterUid: currentUser.uid,
+        contentType: 'comment',
+        targetPath: ReelsSocialService._reelRef(
+          widget.ownerUid,
+          widget.fileName,
+        ).collection('comments').doc(comment.id).path,
+        reason: reason,
+        contentOwnerUid: comment.userId,
+        title: 'User report for comment on ${widget.videoName}',
+        previewText: comment.text,
+        reporterDisplayName: reporterProfile.displayName,
+        reporterUsername: reporterProfile.username,
+        reporterEmail: currentUser.email,
+        metadata: <String, dynamic>{
+          'fileName': widget.fileName,
+          'videoName': widget.videoName,
+          'reelOwnerUid': widget.ownerUid,
+          'commentId': comment.id,
+          'reportedContentType': 'comment',
+        },
+      );
+      _showSnackBar('Report sent to the admin for review.');
+    } catch (_) {
+      _showSnackBar('Unable to send the report right now.', color: Colors.red);
+    }
+  }
+
   Future<void> _showEditCommentDialog(ReelsComment comment) async {
     if (_isSubmitting || !_canEditComment(comment)) {
       return;
@@ -1697,7 +1826,10 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
   Future<void> _editComment(ReelsComment comment, String newText) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showSnackBar('You must be logged in to edit comments.', color: Colors.red);
+      _showSnackBar(
+        'You must be logged in to edit comments.',
+        color: Colors.red,
+      );
       return;
     }
 
@@ -2078,11 +2210,11 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                       Row(
-                                         children: [
-                                           Expanded(
-                                             child: Text(
-                                               comment.displayName,
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              comment.displayName,
                                               style: const TextStyle(
                                                 color: Color(0xFF0A4F20),
                                                 fontSize: 14,
@@ -2090,70 +2222,89 @@ class _ReelsCommentsSheetState extends State<_ReelsCommentsSheet> {
                                               ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
-                                           ),
-                                           const SizedBox(width: 8),
-                                            Text(
-                                             '${_formatTimestamp(comment.createdAt)}${comment.isEdited ? ' (edited)' : ''}',
-                                             style: const TextStyle(
-                                               color: Color(0xFF8A9B91),
-                                               fontSize: 11,
-                                               fontWeight: FontWeight.w600,
-                                             ),
-                                           ),
-                                           if (canEditComment || canDeleteComment)
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '${_formatTimestamp(comment.createdAt)}${comment.isEdited ? ' (edited)' : ''}',
+                                            style: const TextStyle(
+                                              color: Color(0xFF8A9B91),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (canEditComment ||
+                                              canDeleteComment ||
+                                              _canReportComment(comment))
                                             PopupMenuButton<_CommentAction>(
-                                               enabled: !_isSubmitting,
-                                               padding: EdgeInsets.zero,
-                                               splashRadius: 18,
-                                               icon: const Icon(
-                                                 Icons.more_horiz_rounded,
-                                                 color: Color(0xFF8A9B91),
-                                                 size: 18,
-                                               ),
-                                               onSelected: (action) {
-                                                 unawaited(
-                                                   _handleCommentActionSelection(
-                                                     action,
-                                                     comment,
-                                                   ),
-                                                 );
-                                               },
-                                               itemBuilder: (menuContext) {
-                                                 final items =
-                                                     <PopupMenuEntry<
-                                                       _CommentAction
-                                                     >>[];
-                                                 if (canEditComment) {
-                                                   items.add(
-                                                     const PopupMenuItem<
-                                                       _CommentAction
-                                                     >(
-                                                       value:
-                                                           _CommentAction.edit,
-                                                       child: Text(
-                                                         'Edit comment',
-                                                       ),
-                                                     ),
-                                                   );
-                                                 }
-                                                 if (canDeleteComment) {
-                                                   items.add(
-                                                     const PopupMenuItem<
-                                                       _CommentAction
-                                                     >(
-                                                       value:
-                                                           _CommentAction.delete,
-                                                       child: Text(
-                                                         'Delete comment',
-                                                       ),
-                                                     ),
-                                                   );
-                                                 }
-                                                 return items;
-                                               },
-                                             ),
-                                         ],
-                                       ),
+                                              enabled: !_isSubmitting,
+                                              padding: EdgeInsets.zero,
+                                              splashRadius: 18,
+                                              icon: const Icon(
+                                                Icons.more_horiz_rounded,
+                                                color: Color(0xFF8A9B91),
+                                                size: 18,
+                                              ),
+                                              onSelected: (action) {
+                                                unawaited(
+                                                  _handleCommentActionSelection(
+                                                    action,
+                                                    comment,
+                                                  ),
+                                                );
+                                              },
+                                              itemBuilder: (menuContext) {
+                                                final items =
+                                                    <
+                                                      PopupMenuEntry<
+                                                        _CommentAction
+                                                      >
+                                                    >[];
+                                                if (canEditComment) {
+                                                  items.add(
+                                                    const PopupMenuItem<
+                                                      _CommentAction
+                                                    >(
+                                                      value:
+                                                          _CommentAction.edit,
+                                                      child: Text(
+                                                        'Edit comment',
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+                                                if (canDeleteComment) {
+                                                  items.add(
+                                                    const PopupMenuItem<
+                                                      _CommentAction
+                                                    >(
+                                                      value:
+                                                          _CommentAction.delete,
+                                                      child: Text(
+                                                        'Delete comment',
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+                                                if (_canReportComment(
+                                                  comment,
+                                                )) {
+                                                  items.add(
+                                                    const PopupMenuItem<
+                                                      _CommentAction
+                                                    >(
+                                                      value:
+                                                          _CommentAction.report,
+                                                      child: Text(
+                                                        'Report comment',
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+                                                return items;
+                                              },
+                                            ),
+                                        ],
+                                      ),
                                       const SizedBox(height: 2),
                                       Text(
                                         '@${comment.username}',
@@ -2263,6 +2414,11 @@ extension on _ReelsCommentsSheetState {
 
     if (action == _CommentAction.edit) {
       await _showEditCommentDialog(comment);
+      return;
+    }
+
+    if (action == _CommentAction.report) {
+      await _reportComment(comment);
       return;
     }
 

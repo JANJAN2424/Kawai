@@ -1,4 +1,6 @@
 {
   "apiKey": "AIzaSyBSkok0mpxrEno-3bhdhYHXYyem6TDSRM4",
-  "model": "gemini-2.5-flash"
+  "model": "gemini-2.5-flash",
+  "moderationApiKey": "AIzaSyBZ79u5vhRTzl_yQ6I0Sej5c6uqUC41kR8",
+  "moderationModel": "gemini-2.5-flash"
 }

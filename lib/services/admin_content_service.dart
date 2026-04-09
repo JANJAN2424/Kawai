@@ -211,17 +211,23 @@ class AdminVideoItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
-  bool get isLive => visibilityStatus != 'hidden' && moderationStatus == 'approved';
+  bool get isLive =>
+      visibilityStatus != 'hidden' &&
+      !const <String>{
+        'blocked',
+        'rejected',
+        'removed',
+      }.contains(moderationStatus);
   bool get needsReview =>
-      moderationStatus == 'needs_review' || moderationStatus == 'pending_ai_review';
+      moderationStatus == 'needs_review' ||
+      moderationStatus == 'pending_ai_review';
 
   factory AdminVideoItem.fromDoc(
     QueryDocumentSnapshot<Map<String, dynamic>> snapshot, {
     Map<String, dynamic> ownerData = const <String, dynamic>{},
   }) {
     final data = snapshot.data();
-    final ownerName =
-        (ownerData['name'] as String?)?.trim().isNotEmpty == true
+    final ownerName = (ownerData['name'] as String?)?.trim().isNotEmpty == true
         ? (ownerData['name'] as String).trim()
         : (ownerData['username'] as String?)?.trim().isNotEmpty == true
         ? (ownerData['username'] as String).trim()
@@ -236,7 +242,8 @@ class AdminVideoItem {
       fileName: (data['fileName'] as String?)?.trim() ?? '',
       videoName: (data['videoName'] as String?)?.trim() ?? 'Untitled reel',
       visibilityStatus:
-          (data['visibilityStatus'] as String?)?.trim().toLowerCase() ?? 'hidden',
+          (data['visibilityStatus'] as String?)?.trim().toLowerCase() ??
+          'hidden',
       moderationStatus:
           (data['moderationStatus'] as String?)?.trim().toLowerCase() ??
           'pending_ai_review',
@@ -352,9 +359,9 @@ class AdminContentService {
       return null;
     }
 
-    final receipt = await _announcementReceiptRef(userId)
-        .doc(announcement.id)
-        .get();
+    final receipt = await _announcementReceiptRef(
+      userId,
+    ).doc(announcement.id).get();
     if (receipt.exists) {
       return null;
     }
@@ -427,44 +434,36 @@ class AdminContentService {
     }
 
     final subscriptions = <StreamSubscription<dynamic>>[
-      _queueRef.where('status', isEqualTo: 'needs_review').snapshots().listen(
-        (snapshot) {
-          pendingReviews = snapshot.size;
-          emit();
-        },
-        onError: controller.addError,
-      ),
-      _notificationRef.where('isRead', isEqualTo: false).snapshots().listen(
-        (snapshot) {
-          unreadAlerts = snapshot.size;
-          emit();
-        },
-        onError: controller.addError,
-      ),
-      _announcementRef.where('isActive', isEqualTo: true).snapshots().listen(
-        (snapshot) {
-          activeAnnouncements = snapshot.size;
-          emit();
-        },
-        onError: controller.addError,
-      ),
-      _firestore.collection('users').snapshots().listen(
-        (snapshot) {
-          totalUsers = snapshot.size;
-          emit();
-        },
-        onError: controller.addError,
-      ),
-      _firestore.collection('reels_meta').snapshots().listen(
-        (snapshot) {
-          totalVideos = snapshot.size;
-          liveVideos =
-              snapshot.docs.where((doc) => _isVideoLive(doc.data())).length;
-          hiddenVideos = totalVideos - liveVideos;
-          emit();
-        },
-        onError: controller.addError,
-      ),
+      _queueRef.where('status', isEqualTo: 'needs_review').snapshots().listen((
+        snapshot,
+      ) {
+        pendingReviews = snapshot.size;
+        emit();
+      }, onError: controller.addError),
+      _notificationRef.where('isRead', isEqualTo: false).snapshots().listen((
+        snapshot,
+      ) {
+        unreadAlerts = snapshot.size;
+        emit();
+      }, onError: controller.addError),
+      _announcementRef.where('isActive', isEqualTo: true).snapshots().listen((
+        snapshot,
+      ) {
+        activeAnnouncements = snapshot.size;
+        emit();
+      }, onError: controller.addError),
+      _firestore.collection('users').snapshots().listen((snapshot) {
+        totalUsers = snapshot.size;
+        emit();
+      }, onError: controller.addError),
+      _firestore.collection('reels_meta').snapshots().listen((snapshot) {
+        totalVideos = snapshot.size;
+        liveVideos = snapshot.docs
+            .where((doc) => _isVideoLive(doc.data()))
+            .length;
+        hiddenVideos = totalVideos - liveVideos;
+        emit();
+      }, onError: controller.addError),
     ];
 
     controller.onCancel = () async {
@@ -489,7 +488,9 @@ class AdminContentService {
               .toList(growable: false);
 
           final ownerDocs = await Future.wait(
-            ownerIds.map((uid) => _firestore.collection('users').doc(uid).get()),
+            ownerIds.map(
+              (uid) => _firestore.collection('users').doc(uid).get(),
+            ),
           );
 
           final ownerData = <String, Map<String, dynamic>>{};
@@ -498,21 +499,24 @@ class AdminContentService {
                 ownerSnapshot.data() ?? const <String, dynamic>{};
           }
 
-          final items = snapshot.docs
-              .map(
-                (doc) => AdminVideoItem.fromDoc(
-                  doc,
-                  ownerData:
-                      ownerData[(doc.data()['ownerUid'] as String?)?.trim() ?? ''] ??
-                      const <String, dynamic>{},
-                ),
-              )
-              .toList(growable: false)
-            ..sort(
-              (a, b) => (b.updatedAt ?? DateTime(0)).compareTo(
-                a.updatedAt ?? DateTime(0),
-              ),
-            );
+          final items =
+              snapshot.docs
+                  .map(
+                    (doc) => AdminVideoItem.fromDoc(
+                      doc,
+                      ownerData:
+                          ownerData[(doc.data()['ownerUid'] as String?)
+                                  ?.trim() ??
+                              ''] ??
+                          const <String, dynamic>{},
+                    ),
+                  )
+                  .toList(growable: false)
+                ..sort(
+                  (a, b) => (b.updatedAt ?? DateTime(0)).compareTo(
+                    a.updatedAt ?? DateTime(0),
+                  ),
+                );
           return items;
         });
   }
@@ -552,14 +556,14 @@ class AdminContentService {
       'updatedAt': timestamp,
     }, SetOptions(merge: true));
 
-    await _queueRef.doc(
-      queueItemId(contentType: 'video', sourcePath: item.sourcePath),
-    ).set({
-      'status': 'approved',
-      'reviewedBy': adminUid,
-      'reviewedAt': timestamp,
-      'updatedAt': timestamp,
-    }, SetOptions(merge: true));
+    await _queueRef
+        .doc(queueItemId(contentType: 'video', sourcePath: item.sourcePath))
+        .set({
+          'status': 'approved',
+          'reviewedBy': adminUid,
+          'reviewedAt': timestamp,
+          'updatedAt': timestamp,
+        }, SetOptions(merge: true));
 
     await ReelsUserNotificationService.addModerationNotification(
       userId: item.ownerUid,
@@ -586,14 +590,14 @@ class AdminContentService {
       'updatedAt': timestamp,
     }, SetOptions(merge: true));
 
-    await _queueRef.doc(
-      queueItemId(contentType: 'video', sourcePath: item.sourcePath),
-    ).set({
-      'status': 'removed',
-      'reviewedBy': adminUid,
-      'reviewedAt': timestamp,
-      'updatedAt': timestamp,
-    }, SetOptions(merge: true));
+    await _queueRef
+        .doc(queueItemId(contentType: 'video', sourcePath: item.sourcePath))
+        .set({
+          'status': 'removed',
+          'reviewedBy': adminUid,
+          'reviewedAt': timestamp,
+          'updatedAt': timestamp,
+        }, SetOptions(merge: true));
 
     await ReelsUserNotificationService.addModerationNotification(
       userId: item.ownerUid,
@@ -773,24 +777,143 @@ class AdminContentService {
     required String contentType,
     required String targetPath,
     required String reason,
+    required String contentOwnerUid,
+    required String title,
+    required String previewText,
+    String? reporterDisplayName,
+    String? reporterUsername,
+    String? reporterEmail,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
+    final normalizedReason = reason.trim();
+    if (normalizedReason.isEmpty) {
+      throw ArgumentError('A report reason is required.');
+    }
+
+    var resolvedDisplayName = reporterDisplayName?.trim() ?? '';
+    var resolvedUsername = reporterUsername?.trim() ?? '';
+    var resolvedEmail = reporterEmail?.trim() ?? '';
+
+    if (resolvedDisplayName.isEmpty ||
+        resolvedUsername.isEmpty ||
+        resolvedEmail.isEmpty) {
+      final reporterDoc = await _firestore
+          .collection('users')
+          .doc(reporterUid)
+          .get();
+      final reporterData = reporterDoc.data() ?? const <String, dynamic>{};
+      resolvedDisplayName = resolvedDisplayName.isNotEmpty
+          ? resolvedDisplayName
+          : (reporterData['name'] as String?)?.trim().isNotEmpty == true
+          ? (reporterData['name'] as String).trim()
+          : (reporterData['displayName'] as String?)?.trim() ??
+                (reporterData['username'] as String?)?.trim() ??
+                'Unknown reporter';
+      resolvedUsername = resolvedUsername.isNotEmpty
+          ? resolvedUsername
+          : (reporterData['username'] as String?)?.trim() ??
+                _fallbackUsernameFromEmail(
+                  (reporterData['email'] as String?)?.trim(),
+                );
+      resolvedEmail = resolvedEmail.isNotEmpty
+          ? resolvedEmail
+          : (reporterData['email'] as String?)?.trim() ?? '';
+    }
+
+    final normalizedUsername = resolvedUsername.startsWith('@')
+        ? resolvedUsername.substring(1)
+        : resolvedUsername;
+    final reporterMetadata = <String, dynamic>{
+      'reportReason': normalizedReason,
+      'reporterUid': reporterUid,
+      'reporterDisplayName': resolvedDisplayName,
+      'reporterUsername': normalizedUsername,
+      'reporterEmail': resolvedEmail,
+      'hasUserReport': true,
+      ...metadata,
+    };
+    final queueDocId = queueItemId(
+      contentType: contentType,
+      sourcePath: targetPath,
+    );
+    final existingQueueSnapshot = await _queueRef.doc(queueDocId).get();
+    final existingQueueData =
+        existingQueueSnapshot.data() ?? const <String, dynamic>{};
+    final existingCategories = _stringListFrom(existingQueueData['categories']);
+    final categories = <String>{
+      ...existingCategories,
+      'user_report',
+    }.toList(growable: false);
+    final existingSummary = (existingQueueData['aiSummary'] as String?)?.trim();
+    final reportSummary = _buildUserReportSummary(
+      reporterDisplayName: resolvedDisplayName,
+      reporterUsername: normalizedUsername,
+      reporterEmail: resolvedEmail,
+      reason: normalizedReason,
+    );
+    final mergedSummary =
+        existingSummary != null &&
+            existingSummary.isNotEmpty &&
+            !existingSummary.contains(reportSummary)
+        ? '$existingSummary\n$reportSummary'
+        : reportSummary;
+
     await _reportRef.add({
       'reporterUid': reporterUid,
+      'reporterDisplayName': resolvedDisplayName,
+      'reporterUsername': normalizedUsername,
+      'reporterEmail': resolvedEmail,
       'contentType': contentType,
       'targetPath': targetPath,
-      'reason': reason.trim(),
+      'contentOwnerUid': contentOwnerUid,
+      'title': title.trim(),
+      'previewText': previewText.trim(),
+      'reason': normalizedReason,
+      'metadata': reporterMetadata,
       'status': 'submitted',
       'createdAt': FieldValue.serverTimestamp(),
     });
+
+    final queueId = await upsertModerationQueueItem(
+      contentType: contentType,
+      sourcePath: targetPath,
+      ownerUid: contentOwnerUid,
+      title: (existingQueueData['title'] as String?)?.trim().isNotEmpty == true
+          ? (existingQueueData['title'] as String).trim()
+          : title.trim(),
+      previewText:
+          (existingQueueData['previewText'] as String?)?.trim().isNotEmpty ==
+              true
+          ? (existingQueueData['previewText'] as String).trim()
+          : previewText.trim(),
+      aiDecision:
+          (existingQueueData['aiDecision'] as String?)?.trim().isNotEmpty ==
+              true
+          ? (existingQueueData['aiDecision'] as String).trim()
+          : 'user_report',
+      aiSummary: mergedSummary,
+      categories: categories,
+      metadata: <String, dynamic>{
+        ...(existingQueueData['metadata'] as Map<String, dynamic>? ??
+            const <String, dynamic>{}),
+        ...reporterMetadata,
+      },
+    );
+
     await createAdminNotification(
       type: 'user_report',
       title: 'New user report',
-      message: 'A user submitted a report for $contentType content.',
+      message:
+          '$resolvedDisplayName'
+          '${normalizedUsername.isNotEmpty ? ' (@$normalizedUsername)' : ''}'
+          '${resolvedEmail.isNotEmpty ? ' - $resolvedEmail' : ''}'
+          ' reported this $contentType. Reason: $normalizedReason',
       severity: 'medium',
       metadata: {
         'target': 'admin_review',
+        'queueId': queueId,
         'targetPath': targetPath,
-        'reporterUid': reporterUid,
+        ...reporterMetadata,
       },
     );
   }
@@ -825,8 +948,8 @@ class AdminContentService {
       contentType: item.contentType,
       action: 'approved',
       fileName: (item.metadata['fileName'] as String?)?.trim(),
-      videoName: (item.metadata['videoName'] as String?)?.trim().isNotEmpty ==
-              true
+      videoName:
+          (item.metadata['videoName'] as String?)?.trim().isNotEmpty == true
           ? (item.metadata['videoName'] as String).trim()
           : item.contentType == 'video'
           ? item.title
@@ -868,8 +991,8 @@ class AdminContentService {
       contentType: item.contentType,
       action: 'removed',
       fileName: (item.metadata['fileName'] as String?)?.trim(),
-      videoName: (item.metadata['videoName'] as String?)?.trim().isNotEmpty ==
-              true
+      videoName:
+          (item.metadata['videoName'] as String?)?.trim().isNotEmpty == true
           ? (item.metadata['videoName'] as String).trim()
           : item.contentType == 'video'
           ? item.title
@@ -993,6 +1116,32 @@ class AdminContentService {
     debugPrint('Admin dashboard error: $error');
   }
 
+  static String _buildUserReportSummary({
+    required String reporterDisplayName,
+    required String reporterUsername,
+    required String reporterEmail,
+    required String reason,
+  }) {
+    final reporterBits = <String>[
+      if (reporterDisplayName.trim().isNotEmpty) reporterDisplayName.trim(),
+      if (reporterUsername.trim().isNotEmpty)
+        '@${reporterUsername.trim().replaceFirst('@', '')}',
+      if (reporterEmail.trim().isNotEmpty) reporterEmail.trim(),
+    ];
+    final reporterLabel = reporterBits.isEmpty
+        ? 'A user'
+        : reporterBits.join(' | ');
+    return 'User report from $reporterLabel. Reason: $reason';
+  }
+
+  static String _fallbackUsernameFromEmail(String? email) {
+    final trimmed = email?.trim() ?? '';
+    if (trimmed.isEmpty || !trimmed.contains('@')) {
+      return '';
+    }
+    return trimmed.split('@').first.trim();
+  }
+
   static bool _isCommentVisible(Map<String, dynamic>? data) {
     if (data == null || data.isEmpty) {
       return true;
@@ -1024,7 +1173,8 @@ class AdminContentService {
         (data['moderationStatus'] as String?)?.trim().toLowerCase() ??
         'pending_ai_review';
 
-    return visibility != 'hidden' && status == 'approved';
+    return visibility != 'hidden' &&
+        !const <String>{'blocked', 'rejected', 'removed'}.contains(status);
   }
 
   static DateTime? _dateTimeFromValue(dynamic value) {

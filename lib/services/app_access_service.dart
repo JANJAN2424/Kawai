@@ -22,6 +22,7 @@ class AppAccessService {
   AppAccessService._();
 
   static const String adminEmail = 'thesisgane@gmail.com';
+  static const Duration _accessSyncTimeout = Duration(seconds: 3);
 
   static final FirebaseAuth _auth = FirebaseAuth.instance;
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -30,30 +31,35 @@ class AppAccessService {
     return email?.trim().toLowerCase() == adminEmail;
   }
 
+  static AppAccessProfile localAccessProfile({User? user}) {
+    final currentUser = user ?? _auth.currentUser;
+    final normalizedEmail = currentUser?.email?.trim().toLowerCase();
+    final isAdmin = isAdminEmail(normalizedEmail);
+
+    return AppAccessProfile(
+      role: isAdmin ? AppUserRole.admin : AppUserRole.user,
+      email: normalizedEmail,
+      dashboardRoute: isAdmin ? '/admin' : '/home',
+    );
+  }
+
   static Future<AppAccessProfile> ensureCurrentUserAccess({User? user}) async {
     final currentUser = user ?? _auth.currentUser;
     final normalizedEmail = currentUser?.email?.trim().toLowerCase();
     final isAdmin = isAdminEmail(normalizedEmail);
 
     if (currentUser == null) {
-      return const AppAccessProfile(
-        role: AppUserRole.user,
-        email: null,
-        dashboardRoute: '/home',
-      );
+      return localAccessProfile(user: currentUser);
     }
 
     final userRef = _firestore.collection('users').doc(currentUser.uid);
     Map<String, dynamic> data = <String, dynamic>{};
     try {
-      final snapshot = await userRef.get();
+      final snapshot = await userRef.get().timeout(_accessSyncTimeout);
       data = snapshot.data() ?? <String, dynamic>{};
-    } on FirebaseException catch (error) {
-      if (error.code != 'permission-denied') {
-        rethrow;
-      }
+    } on Exception catch (error) {
       debugPrint(
-        'Skipping user profile read during access sync for ${currentUser.uid}: ${error.code}',
+        'Falling back to local access profile for ${currentUser.uid} during read sync: $error',
       );
     }
 
@@ -85,21 +91,16 @@ class AppAccessService {
     }
 
     try {
-      await userRef.set(patch, SetOptions(merge: true));
-    } on FirebaseException catch (error) {
-      if (error.code != 'permission-denied') {
-        rethrow;
-      }
+      await userRef
+          .set(patch, SetOptions(merge: true))
+          .timeout(_accessSyncTimeout);
+    } on Exception catch (error) {
       debugPrint(
-        'Skipping user profile write during access sync for ${currentUser.uid}: ${error.code}',
+        'Skipping user profile write during access sync for ${currentUser.uid}: $error',
       );
     }
 
-    return AppAccessProfile(
-      role: isAdmin ? AppUserRole.admin : AppUserRole.user,
-      email: normalizedEmail,
-      dashboardRoute: isAdmin ? '/admin' : '/home',
-    );
+    return localAccessProfile(user: currentUser);
   }
 
   static List<String> seedUserTypesForEmail(

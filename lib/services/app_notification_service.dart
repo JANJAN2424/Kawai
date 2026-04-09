@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:kamai/firebase_options.dart';
 import 'package:kamai/screens/admin_dashboard_screen.dart';
+import 'package:kamai/services/app_access_service.dart';
 
 const AndroidNotificationChannel _kawaiNotificationChannel =
     AndroidNotificationChannel(
@@ -43,6 +44,10 @@ class AppNotificationService {
   static bool _initialized = false;
   static bool _localNotificationsInitialized = false;
   static Map<String, dynamic>? _pendingPayload;
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+  _adminNotificationSubscription;
+  static final Set<String> _seenAdminNotificationIds = <String>{};
+  static bool _adminNotificationStreamPrimed = false;
 
   static Future<void> initialize() async {
     if (_initialized) {
@@ -67,9 +72,11 @@ class AppNotificationService {
 
     FirebaseAuth.instance.authStateChanges().listen((user) {
       if (user == null) {
+        unawaited(_syncAdminNotificationStream(user: null));
         return;
       }
       unawaited(syncCurrentUserToken());
+      unawaited(_syncAdminNotificationStream(user: user));
     });
     _messaging.onTokenRefresh.listen((token) {
       final user = FirebaseAuth.instance.currentUser;
@@ -84,13 +91,15 @@ class AppNotificationService {
       _pendingPayload = _payloadFromRemoteMessage(initialMessage);
     }
 
-    final launchDetails = await _localNotifications.getNotificationAppLaunchDetails();
+    final launchDetails = await _localNotifications
+        .getNotificationAppLaunchDetails();
     final launchPayload = launchDetails?.notificationResponse?.payload;
     if (launchPayload != null && launchPayload.trim().isNotEmpty) {
       _pendingPayload = _payloadFromJson(launchPayload);
     }
 
     await syncCurrentUserToken();
+    await _syncAdminNotificationStream();
   }
 
   static Future<void> ensureLocalNotificationsInitialized() async {
@@ -141,20 +150,10 @@ class AppNotificationService {
         (payload['body'] as String?)?.trim() ??
         'You have a new update.';
 
-    await _localNotifications.show(
+    await _showLocalNotification(
       id: message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
       title: title,
       body: body,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'kamai_high_importance',
-          'KamAI Alerts',
-          channelDescription: 'Important KamAI updates and moderation alerts.',
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-        iOS: DarwinNotificationDetails(),
-      ),
       payload: jsonEncode(payload),
     );
   }
@@ -206,6 +205,98 @@ class AppNotificationService {
     }, SetOptions(merge: true));
   }
 
+  static Future<void> _syncAdminNotificationStream({User? user}) async {
+    await _adminNotificationSubscription?.cancel();
+    _adminNotificationSubscription = null;
+    _seenAdminNotificationIds.clear();
+    _adminNotificationStreamPrimed = false;
+
+    final currentUser = user ?? FirebaseAuth.instance.currentUser;
+    if (currentUser == null ||
+        !AppAccessService.isAdminEmail(currentUser.email)) {
+      return;
+    }
+
+    _adminNotificationSubscription = _firestore
+        .collection('admin_notifications')
+        .orderBy('createdAt', descending: true)
+        .limit(20)
+        .snapshots()
+        .listen((snapshot) {
+          if (!_adminNotificationStreamPrimed) {
+            _seenAdminNotificationIds.addAll(
+              snapshot.docs.map((doc) => doc.id),
+            );
+            _adminNotificationStreamPrimed = true;
+            return;
+          }
+
+          for (final doc in snapshot.docs.reversed) {
+            if (!_seenAdminNotificationIds.add(doc.id)) {
+              continue;
+            }
+
+            final data = doc.data();
+            if (data['isRead'] == true) {
+              continue;
+            }
+
+            unawaited(_showAdminAlertNotification(doc.id, data));
+          }
+        });
+  }
+
+  static Future<void> _showAdminAlertNotification(
+    String notificationId,
+    Map<String, dynamic> data,
+  ) async {
+    final metadata = Map<String, dynamic>.from(
+      (data['metadata'] as Map?) ?? const <String, dynamic>{},
+    );
+    final title = (data['title'] as String?)?.trim();
+    final message = (data['message'] as String?)?.trim();
+    final payload = <String, dynamic>{
+      'target': metadata['target']?.toString().trim().isNotEmpty == true
+          ? metadata['target']
+          : 'admin_alerts',
+      'title': title ?? 'Admin alert',
+      'body': message ?? 'A new moderation item needs attention.',
+      'adminNotificationId': notificationId,
+      ...metadata,
+    };
+
+    await _showLocalNotification(
+      id: notificationId.hashCode,
+      title: payload['title'] as String,
+      body: payload['body'] as String,
+      payload: jsonEncode(payload),
+    );
+  }
+
+  static Future<void> _showLocalNotification({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+  }) {
+    return _localNotifications.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          'kamai_high_importance',
+          'KamAI Alerts',
+          channelDescription: 'Important KamAI updates and moderation alerts.',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+        iOS: DarwinNotificationDetails(),
+      ),
+      payload: payload,
+    );
+  }
+
   static void _handlePayload(Map<String, dynamic> payload) {
     final navigator = navigatorKey.currentState;
     if (navigator == null) {
@@ -230,10 +321,9 @@ class AppNotificationService {
 
       navigator.pushAndRemoveUntil(
         MaterialPageRoute<void>(
-          builder:
-              (_) => AdminDashboardScreen(
-                initialTabIndex: _adminTabIndexFromPayload(payload),
-              ),
+          builder: (_) => AdminDashboardScreen(
+            initialTabIndex: _adminTabIndexFromPayload(payload),
+          ),
         ),
         (route) => false,
       );
@@ -323,9 +413,7 @@ class AppNotificationService {
         return decoded;
       }
       if (decoded is Map) {
-        return decoded.map(
-          (key, value) => MapEntry(key.toString(), value),
-        );
+        return decoded.map((key, value) => MapEntry(key.toString(), value));
       }
     } catch (_) {
       // Ignore invalid payloads and keep a safe fallback.
