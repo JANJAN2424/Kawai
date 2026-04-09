@@ -54,52 +54,57 @@ class AppNotificationService {
       return;
     }
     _initialized = true;
+    try {
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      await ensureLocalNotificationsInitialized();
+      await _messaging.setAutoInitEnabled(true);
+      await _messaging.requestPermission(alert: true, badge: true, sound: true);
+      await _messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    await ensureLocalNotificationsInitialized();
-    await _messaging.setAutoInitEnabled(true);
-    await _messaging.requestPermission(alert: true, badge: true, sound: true);
-    await _messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+      FirebaseMessaging.onMessage.listen(showForegroundNotification);
+      FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        _handlePayload(_payloadFromRemoteMessage(message));
+      });
 
-    FirebaseMessaging.onMessage.listen(showForegroundNotification);
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      _handlePayload(_payloadFromRemoteMessage(message));
-    });
+      FirebaseAuth.instance.authStateChanges().listen((user) {
+        if (user == null) {
+          unawaited(_syncAdminNotificationStream(user: null));
+          return;
+        }
+        unawaited(syncCurrentUserToken());
+        unawaited(_syncAdminNotificationStream(user: user));
+      });
+      _messaging.onTokenRefresh.listen((token) {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user == null || token.trim().isEmpty) {
+          return;
+        }
+        unawaited(_storeToken(user.uid, token.trim()));
+      });
 
-    FirebaseAuth.instance.authStateChanges().listen((user) {
-      if (user == null) {
-        unawaited(_syncAdminNotificationStream(user: null));
-        return;
+      final initialMessage = await _messaging.getInitialMessage();
+      if (initialMessage != null) {
+        _pendingPayload = _payloadFromRemoteMessage(initialMessage);
       }
-      unawaited(syncCurrentUserToken());
-      unawaited(_syncAdminNotificationStream(user: user));
-    });
-    _messaging.onTokenRefresh.listen((token) {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null || token.trim().isEmpty) {
-        return;
+
+      final launchDetails = await _localNotifications
+          .getNotificationAppLaunchDetails();
+      final launchPayload = launchDetails?.notificationResponse?.payload;
+      if (launchPayload != null && launchPayload.trim().isNotEmpty) {
+        _pendingPayload = _payloadFromJson(launchPayload);
       }
-      unawaited(_storeToken(user.uid, token.trim()));
-    });
 
-    final initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) {
-      _pendingPayload = _payloadFromRemoteMessage(initialMessage);
+      await syncCurrentUserToken();
+      await _syncAdminNotificationStream();
+      await flushPendingNavigation();
+    } catch (_) {
+      _initialized = false;
+      rethrow;
     }
-
-    final launchDetails = await _localNotifications
-        .getNotificationAppLaunchDetails();
-    final launchPayload = launchDetails?.notificationResponse?.payload;
-    if (launchPayload != null && launchPayload.trim().isNotEmpty) {
-      _pendingPayload = _payloadFromJson(launchPayload);
-    }
-
-    await syncCurrentUserToken();
-    await _syncAdminNotificationStream();
   }
 
   static Future<void> ensureLocalNotificationsInitialized() async {

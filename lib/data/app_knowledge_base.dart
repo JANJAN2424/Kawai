@@ -55,21 +55,18 @@ class AppKnowledgeBase {
   ];
 
   static const List<DeveloperProfile> developers = [
-    DeveloperProfile(
-      name: 'Justin Montenegro',
-      email: 'jmontenegro@nemsu.edu.ph',
-      roles: [
-        'Project Manager',
-        'Lead UI/UX Designer',
-        'Quality Assurance Specialist',
-      ],
-      imagePath: 'assets/profiles/Justin Montenegro.jpg',
-    ),
+   
     DeveloperProfile(
       name: 'Abigail E. Salimpuran',
       email: 'aesalimpuran@nemsu.edu.ph',
       roles: ['Documentation Lead', 'Data Gatherer'],
       imagePath: 'assets/profiles/Abigail E. Salimpuran.jpg',
+    ),
+    DeveloperProfile(
+      name: 'Edgardo S. Patrimonio Jr',
+      email: 'espatrimoniojr@nemsu.edu.ph',
+      roles: ['Mobile Application Developer', 'Model Training Specialist', 'Assistant UI/UX Designer','Innovation Manager'],
+      imagePath: 'assets/profiles/Edgardo S. Patrimonio Jr.jpg',
     ),
     DeveloperProfile(
       name: 'Jason E. Diaz',
@@ -83,11 +80,15 @@ class AppKnowledgeBase {
       roles: ['Model Training Specialist'],
       imagePath: 'assets/profiles/Reymond Roger A. Bagnol.jpg',
     ),
-    DeveloperProfile(
-      name: 'Edgardo S. Patrimonio Jr',
-      email: 'espatrimoniojr@nemsu.edu.ph',
-      roles: ['Mobile Application Developer', 'Model Training Specialist', 'Assistant UI/UX Designer','Innovation Manager'],
-      imagePath: 'assets/profiles/Edgardo S. Patrimonio Jr.jpg',
+     DeveloperProfile(
+      name: 'Justin Montenegro',
+      email: 'jmontenegro@nemsu.edu.ph',
+      roles: [
+        'Project Manager',
+        'Lead UI/UX Designer',
+        'Quality Assurance Specialist',
+      ],
+      imagePath: 'assets/profiles/Justin Montenegro.jpg',
     ),
   ];
 

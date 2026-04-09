@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -37,7 +39,7 @@ class _HomeScreenState extends State<HomeScreen>
     )..forward();
     _loadUserData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _showAnnouncementIfNeeded();
+      unawaited(_showAnnouncementIfNeeded());
     });
   }
 
@@ -56,10 +58,24 @@ class _HomeScreenState extends State<HomeScreen>
         return;
       }
 
+      final fallbackName = currentUser.displayName?.trim().isNotEmpty == true
+          ? currentUser.displayName!.trim()
+          : 'Learner';
+      final fallbackPhotoUrl = currentUser.photoURL?.trim();
+
+      if (mounted) {
+        setState(() {
+          _userName = fallbackName;
+          _userInitials = _getInitials(fallbackName);
+          _userPhotoUrl = fallbackPhotoUrl;
+        });
+      }
+
       final userDoc = await FirebaseFirestore.instance
           .collection('users')
           .doc(currentUser.uid)
-          .get();
+          .get()
+          .timeout(const Duration(seconds: 2));
 
       final data = userDoc.data() ?? <String, dynamic>{};
       final displayName = (data['name'] as String?)?.trim().isNotEmpty == true
@@ -116,43 +132,49 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
 
-    final announcement =
-        await AdminContentService.loadLatestActiveAnnouncementForUser(
-          userId: currentUser.uid,
-        );
-    if (!mounted || announcement == null || !announcement.isActive) {
-      return;
+    try {
+      final announcement =
+          await AdminContentService.loadLatestActiveAnnouncementForUser(
+            userId: currentUser.uid,
+          ).timeout(const Duration(seconds: 2));
+      if (!mounted || announcement == null || !announcement.isActive) {
+        return;
+      }
+
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: KawAIColors.cream,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Text(
+            announcement.title,
+            style: const TextStyle(
+              color: KawAIColors.deepTeal,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: Text(
+            announcement.message,
+            style: const TextStyle(color: KawAIColors.ink),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+
+      await AdminContentService.markAnnouncementSeen(
+        userId: currentUser.uid,
+        announcementId: announcement.id,
+      ).timeout(const Duration(seconds: 2));
+    } catch (error) {
+      debugPrint('Skipping announcement check while offline: $error');
     }
-
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: KawAIColors.cream,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          announcement.title,
-          style: const TextStyle(
-            color: KawAIColors.deepTeal,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        content: Text(
-          announcement.message,
-          style: const TextStyle(color: KawAIColors.ink),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-
-    await AdminContentService.markAnnouncementSeen(
-      userId: currentUser.uid,
-      announcementId: announcement.id,
-    );
   }
 
   String _getTimeBasedGreeting() {
@@ -436,10 +458,7 @@ class _HeaderSection extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: KawAIColors.softGold,
-                    ),
+                    style: TextStyle(fontSize: 15, color: KawAIColors.softGold),
                   ),
                 ),
               ],
