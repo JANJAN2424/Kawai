@@ -31,7 +31,7 @@ const List<String> _letterLessons = [
 
 String _letterAssetPath(int index) {
   final letter = String.fromCharCode(65 + index);
-  return 'lib/learnscreens/Letters/videos/$letter.gif';
+  return 'lib/learnscreens/Letters/videos/$letter.webp';
 }
 
 class LettersScreen extends StatefulWidget {

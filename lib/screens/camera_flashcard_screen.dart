@@ -77,52 +77,52 @@ const List<_WordPhraseSpec> _fallbackWordPhraseSpecs = [
   _WordPhraseSpec(
     id: 'phrase_what_is_your_name',
     answer: 'What is your name',
-    fileName: 'What-is-your-name.gif',
+    fileName: 'What-is-your-name.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_youre_welcome',
     answer: "You're welcome",
-    fileName: 'Youre-welcome.gif',
+    fileName: 'Youre-welcome.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_nice_to_meet_you',
     answer: 'Nice to meet you',
-    fileName: 'Nice-to-meet-you.gif',
+    fileName: 'Nice-to-meet-you.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_good_afternoon',
     answer: 'Good afternoon',
-    fileName: 'Good-afternoon.gif',
+    fileName: 'Good-afternoon.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_how_are_you',
     answer: 'How are you',
-    fileName: 'how-are-you.gif',
+    fileName: 'how-are-you.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_i_love_you',
     answer: 'I love you',
-    fileName: 'I-love-you.gif',
+    fileName: 'I-love-you.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_see_you_later',
     answer: 'See you later',
-    fileName: 'See-You-Later.gif',
+    fileName: 'See-You-Later.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_open_door',
     answer: 'Open door',
-    fileName: 'Open-door.gif',
+    fileName: 'Open-door.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_emergency',
     answer: 'Emergency',
-    fileName: 'Emergency.gif',
+    fileName: 'Emergency.webp',
   ),
   _WordPhraseSpec(
     id: 'phrase_understand',
     answer: 'Understand',
-    fileName: 'Understand.gif',
+    fileName: 'Understand.webp',
   ),
 ];
 
@@ -130,58 +130,58 @@ const List<_WordPhraseSpec> _fallbackWordOnlySpecs = [
   _WordPhraseSpec(
     id: 'word_yes',
     answer: 'Yes',
-    fileName: 'Yes.gif',
+    fileName: 'Yes.webp',
   ),
   _WordPhraseSpec(
     id: 'word_no',
     answer: 'No',
-    fileName: 'No.gif',
+    fileName: 'No.webp',
   ),
   _WordPhraseSpec(
     id: 'word_what',
     answer: 'What',
-    fileName: 'What.gif',
+    fileName: 'What.webp',
   ),
   _WordPhraseSpec(
     id: 'word_you',
     answer: 'You',
-    fileName: 'You.gif',
+    fileName: 'You.webp',
   ),
   _WordPhraseSpec(
     id: 'word_welcome',
     answer: 'Welcome',
-    fileName: 'Welcome.gif',
+    fileName: 'Welcome.webp',
   ),
   _WordPhraseSpec(
     id: 'word_walk',
     answer: 'Walk',
-    fileName: 'Walk.gif',
+    fileName: 'Walk.webp',
   ),
   _WordPhraseSpec(
     id: 'word_wait',
     answer: 'Wait',
-    fileName: 'Wait.gif',
+    fileName: 'Wait.webp',
   ),
   _WordPhraseSpec(
     id: 'word_read',
     answer: 'Read',
-    fileName: 'Read.gif',
+    fileName: 'Read.webp',
   ),
   _WordPhraseSpec(
     id: 'word_home',
     answer: 'Home',
-    fileName: 'Home.gif',
+    fileName: 'Home.webp',
   ),
   _WordPhraseSpec(
     id: 'word_help',
     answer: 'Help',
-    fileName: 'Help.gif',
+    fileName: 'Help.webp',
   ),
 ];
 
 String _normalizeWordPhraseAnswer(String fileName) {
   final baseName = fileName.replaceAll(
-    RegExp(r'\.gif$', caseSensitive: false),
+    RegExp(r'\.(gif|webp)$', caseSensitive: false),
     '',
   );
   final normalized = baseName
@@ -207,7 +207,7 @@ String _normalizeWordPhraseAnswer(String fileName) {
 
 String _buildWordPhraseId(String fileName) {
   final baseName = fileName.replaceAll(
-    RegExp(r'\.gif$', caseSensitive: false),
+    RegExp(r'\.(gif|webp)$', caseSensitive: false),
     '',
   );
   return baseName
@@ -1749,14 +1749,15 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
               .where(
                 (assetPath) =>
                     assetPath.startsWith(_wordPhraseAssetBasePath) &&
-                    assetPath.toLowerCase().endsWith('.gif'),
+                    (assetPath.toLowerCase().endsWith('.webp') ||
+                        assetPath.toLowerCase().endsWith('.gif')),
               )
               .toList()
             ..sort();
 
       if (assetPaths.isEmpty) {
         debugPrint(
-          'No word/phrase GIF assets were found in the asset manifest.',
+          'No word/phrase animation assets were found in the asset manifest.',
         );
         _wordPhraseItems = _buildFallbackWordPhraseItems();
         return;
@@ -1878,7 +1879,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       return _FlashcardAssetItem(
         id: 'letter_$letter',
         answer: letter,
-        assetPath: 'lib/learnscreens/Letters/videos/$letter.gif',
+        assetPath: 'lib/learnscreens/Letters/videos/$letter.webp',
         category: _FlashcardCategory.letter,
       );
     });
@@ -1895,7 +1896,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         return _FlashcardAssetItem(
           id: 'number_$number',
           answer: '$number',
-          assetPath: 'lib/learnscreens/numbers/videos/$number.gif',
+          assetPath: 'lib/learnscreens/numbers/videos/$number.webp',
           category: _FlashcardCategory.number,
         );
       },

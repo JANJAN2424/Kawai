@@ -14,7 +14,7 @@ const List<String> _numberLessons = [
 ];
 
 String _numberAssetPath(int index) {
-  return 'lib/learnscreens/numbers/videos/${index + 1}.gif';
+  return 'lib/learnscreens/numbers/videos/${index + 1}.webp';
 }
 
 class NumbersScreen extends StatefulWidget {

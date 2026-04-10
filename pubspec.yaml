@@ -62,45 +62,8 @@ flutter:
     - assets/profiles/
     - assets/sounds/
     - "lib/learnscreens/word&phrases/"
-# numbers page
-    - lib/learnscreens/numbers/videos/1.gif
-    - lib/learnscreens/numbers/videos/2.gif
-    - lib/learnscreens/numbers/videos/3.gif
-    - lib/learnscreens/numbers/videos/4.gif
-    - lib/learnscreens/numbers/videos/5.gif
-    - lib/learnscreens/numbers/videos/6.gif
-    - lib/learnscreens/numbers/videos/7.gif
-    - lib/learnscreens/numbers/videos/8.gif
-    - lib/learnscreens/numbers/videos/9.gif
-    - lib/learnscreens/numbers/videos/10.gif
-    #Letters page
-   
-    - lib/learnscreens/Letters/videos/A.gif
-    - lib/learnscreens/Letters/videos/B.gif
-    - lib/learnscreens/Letters/videos/C.gif
-    - lib/learnscreens/Letters/videos/D.gif
-    - lib/learnscreens/Letters/videos/E.gif
-    - lib/learnscreens/Letters/videos/F.gif
-    - lib/learnscreens/Letters/videos/G.gif
-    - lib/learnscreens/Letters/videos/H.gif
-    - lib/learnscreens/Letters/videos/I.gif
-    - lib/learnscreens/Letters/videos/J.gif
-    - lib/learnscreens/Letters/videos/K.gif
-    - lib/learnscreens/Letters/videos/L.gif
-    - lib/learnscreens/Letters/videos/M.gif
-    - lib/learnscreens/Letters/videos/N.gif
-    - lib/learnscreens/Letters/videos/O.gif
-    - lib/learnscreens/Letters/videos/P.gif
-    - lib/learnscreens/Letters/videos/Q.gif
-    - lib/learnscreens/Letters/videos/R.gif
-    - lib/learnscreens/Letters/videos/S.gif
-    - lib/learnscreens/Letters/videos/T.gif
-    - lib/learnscreens/Letters/videos/U.gif
-    - lib/learnscreens/Letters/videos/V.gif
-    - lib/learnscreens/Letters/videos/W.gif
-    - lib/learnscreens/Letters/videos/X.gif
-    - lib/learnscreens/Letters/videos/Y.gif
-    - lib/learnscreens/Letters/videos/Z.gif
+    - lib/learnscreens/numbers/videos/
+    - lib/learnscreens/Letters/videos/
 
     # AI Kam Model
     - assets/model_unquant.tflite
