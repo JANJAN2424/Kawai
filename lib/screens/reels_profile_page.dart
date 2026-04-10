@@ -238,6 +238,8 @@ enum ReelsNotificationType { like, comment, follow, moderation }
 
 enum _CommentAction { edit, delete, report }
 
+enum _ProfileVideoAction { report }
+
 class ReelsUserNotification {
   const ReelsUserNotification({
     required this.id,
@@ -3515,6 +3517,109 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
     );
   }
 
+  bool _canReportVideo(ReelsProfileVideo video) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    return currentUserId != null && currentUserId != video.uid;
+  }
+
+  Future<String?> _showReportReasonDialog() {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Report reel'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 240,
+            decoration: const InputDecoration(
+              hintText: 'Tell the moderator why this reel should be reviewed.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final reason = controller.text.trim();
+                if (reason.isEmpty) {
+                  return;
+                }
+                Navigator.of(dialogContext).pop(reason);
+              },
+              child: const Text('Send report'),
+            ),
+          ],
+        );
+      },
+    ).whenComplete(controller.dispose);
+  }
+
+  Future<void> _reportVideo(int index) async {
+    if (index < 0 || index >= widget.videos.length) {
+      return;
+    }
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      _showSnackBar('You must be logged in to report reels.');
+      return;
+    }
+
+    final video = widget.videos[index];
+    if (!_canReportVideo(video)) {
+      return;
+    }
+
+    final reason = await _showReportReasonDialog();
+    if (!mounted || reason == null || reason.trim().isEmpty) {
+      return;
+    }
+
+    final emailPrefix =
+        currentUser.email != null && currentUser.email!.isNotEmpty
+        ? currentUser.email!.split('@').first.trim()
+        : null;
+
+    try {
+      final reporterProfile = await ReelsSocialService.loadUserProfile(
+        uid: currentUser.uid,
+        fallbackDisplayName: currentUser.displayName,
+        fallbackUsername: emailPrefix,
+        fallbackProfileImageUrl: currentUser.photoURL,
+      );
+      await AdminContentService.submitUserReport(
+        reporterUid: currentUser.uid,
+        contentType: 'video',
+        targetPath: ReelsModerationService.reelRef(
+          video.uid,
+          video.fileName,
+        ).path,
+        reason: reason,
+        contentOwnerUid: video.uid,
+        title: 'User report for ${video.videoName}',
+        previewText: 'Reel: ${video.videoName}',
+        reporterDisplayName: reporterProfile.displayName,
+        reporterUsername: reporterProfile.username,
+        reporterEmail: currentUser.email,
+        metadata: <String, dynamic>{
+          'fileName': video.fileName,
+          'videoName': video.videoName,
+          'reelOwnerUid': video.uid,
+          'reportedContentType': 'reel',
+        },
+      );
+      _showSnackBar('Report sent to the moderator for review.');
+    } catch (_) {
+      _showSnackBar('Unable to send the report right now.');
+    }
+  }
+
   void _showSnackBar(String message) {
     if (!mounted) {
       return;
@@ -3566,6 +3671,9 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final currentVideo = widget.videos[_currentIndex];
+    final canReportVideo = _canReportVideo(currentVideo);
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -3761,7 +3869,37 @@ class _ReelsUserViewerPageState extends State<_ReelsUserViewerPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 48),
+                  SizedBox(
+                    width: 48,
+                    child: canReportVideo
+                        ? PopupMenuButton<_ProfileVideoAction>(
+                            color: const Color(0xFF1F1F1F),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            icon: const Icon(
+                              Icons.more_horiz_rounded,
+                              color: Colors.white,
+                            ),
+                            onSelected: (action) {
+                              if (action == _ProfileVideoAction.report) {
+                                unawaited(_reportVideo(_currentIndex));
+                              }
+                            },
+                            itemBuilder: (context) {
+                              return const [
+                                PopupMenuItem<_ProfileVideoAction>(
+                                  value: _ProfileVideoAction.report,
+                                  child: Text(
+                                    'Report reel',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                              ];
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ],
               ),
             ),

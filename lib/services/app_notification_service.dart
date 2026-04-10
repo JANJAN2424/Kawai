@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:kamai/firebase_options.dart';
 import 'package:kamai/screens/admin_dashboard_screen.dart';
+import 'package:kamai/screens/reels_notifications_page.dart';
 import 'package:kamai/services/app_access_service.dart';
 
 const AndroidNotificationChannel _kawaiNotificationChannel =
@@ -46,8 +47,12 @@ class AppNotificationService {
   static Map<String, dynamic>? _pendingPayload;
   static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
   _adminNotificationSubscription;
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+  _reelsNotificationSubscription;
   static final Set<String> _seenAdminNotificationIds = <String>{};
+  static final Set<String> _seenReelsNotificationIds = <String>{};
   static bool _adminNotificationStreamPrimed = false;
+  static bool _reelsNotificationStreamPrimed = false;
 
   static Future<void> initialize() async {
     if (_initialized) {
@@ -73,10 +78,12 @@ class AppNotificationService {
       FirebaseAuth.instance.authStateChanges().listen((user) {
         if (user == null) {
           unawaited(_syncAdminNotificationStream(user: null));
+          unawaited(_syncReelsNotificationStream(user: null));
           return;
         }
         unawaited(syncCurrentUserToken());
         unawaited(_syncAdminNotificationStream(user: user));
+        unawaited(_syncReelsNotificationStream(user: user));
       });
       _messaging.onTokenRefresh.listen((token) {
         final user = FirebaseAuth.instance.currentUser;
@@ -100,6 +107,7 @@ class AppNotificationService {
 
       await syncCurrentUserToken();
       await _syncAdminNotificationStream();
+      await _syncReelsNotificationStream();
       await flushPendingNavigation();
     } catch (_) {
       _initialized = false;
@@ -251,6 +259,57 @@ class AppNotificationService {
         });
   }
 
+  static Future<void> _syncReelsNotificationStream({User? user}) async {
+    await _reelsNotificationSubscription?.cancel();
+    _reelsNotificationSubscription = null;
+    _seenReelsNotificationIds.clear();
+    _reelsNotificationStreamPrimed = false;
+
+    final currentUser = user ?? FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      return;
+    }
+
+    _reelsNotificationSubscription = _firestore
+        .collection('users')
+        .doc(currentUser.uid)
+        .collection('reels_notifications')
+        .orderBy('createdAt', descending: true)
+        .limit(30)
+        .snapshots()
+        .listen((snapshot) {
+          if (!_reelsNotificationStreamPrimed) {
+            _seenReelsNotificationIds.addAll(
+              snapshot.docs.map((doc) => doc.id),
+            );
+            _reelsNotificationStreamPrimed = true;
+            return;
+          }
+
+          for (final change in snapshot.docChanges) {
+            if (change.type == DocumentChangeType.removed) {
+              _seenReelsNotificationIds.remove(change.doc.id);
+              continue;
+            }
+
+            if (change.type != DocumentChangeType.added) {
+              continue;
+            }
+
+            if (!_seenReelsNotificationIds.add(change.doc.id)) {
+              continue;
+            }
+
+            final data = change.doc.data();
+            if (data == null || data['isRead'] == true) {
+              continue;
+            }
+
+            unawaited(_showReelsActivityNotification(change.doc.id, data));
+          }
+        });
+  }
+
   static Future<void> _showAdminAlertNotification(
     String notificationId,
     Map<String, dynamic> data,
@@ -268,6 +327,36 @@ class AppNotificationService {
       'body': message ?? 'A new moderation item needs attention.',
       'adminNotificationId': notificationId,
       ...metadata,
+    };
+
+    await _showLocalNotification(
+      id: notificationId.hashCode,
+      title: payload['title'] as String,
+      body: payload['body'] as String,
+      payload: jsonEncode(payload),
+    );
+  }
+
+  static Future<void> _showReelsActivityNotification(
+    String notificationId,
+    Map<String, dynamic> data,
+  ) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      return;
+    }
+
+    final payload = <String, dynamic>{
+      'target': 'reels_notifications',
+      'title': _reelsNotificationTitle(data),
+      'body': _reelsNotificationBody(data),
+      'reelsNotificationId': notificationId,
+      'ownerUid': currentUser.uid,
+      'fileName': (data['fileName'] as String?)?.trim() ?? '',
+      'videoName': (data['videoName'] as String?)?.trim() ?? '',
+      'commentId': (data['commentId'] as String?)?.trim() ?? '',
+      'commentText': (data['commentText'] as String?)?.trim() ?? '',
+      'type': (data['type'] as String?)?.trim() ?? '',
     };
 
     await _showLocalNotification(
@@ -335,6 +424,21 @@ class AppNotificationService {
       return;
     }
 
+    if (target == 'reels_notifications') {
+      if (currentUser == null) {
+        navigator.pushNamedAndRemoveUntil('/landing', (route) => false);
+        return;
+      }
+
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => ReelsNotificationsPage(userId: currentUser.uid),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+
     final fallbackRoute = currentUser == null ? '/landing' : '/dashboard';
     final route = switch (target) {
       'home' => '/home',
@@ -366,6 +470,69 @@ class AppNotificationService {
       return 'dashboard';
     }
     return '';
+  }
+
+  static String _reelsNotificationTitle(Map<String, dynamic> data) {
+    final actorDisplayName = (data['actorDisplayName'] as String?)?.trim();
+    final actorUsername = (data['actorUsername'] as String?)?.trim();
+    final actor = actorDisplayName != null && actorDisplayName.isNotEmpty
+        ? actorDisplayName
+        : actorUsername != null && actorUsername.isNotEmpty
+        ? '@$actorUsername'
+        : 'Someone';
+    final type = (data['type'] as String?)?.trim().toLowerCase() ?? 'like';
+    final contentType =
+        (data['contentType'] as String?)?.trim().toLowerCase() ?? '';
+    final moderationAction =
+        (data['moderationAction'] as String?)?.trim().toLowerCase() ?? '';
+
+    return switch (type) {
+      'follow' => '$actor started following you',
+      'comment' => '$actor commented on your reel',
+      'like' => '$actor liked your reel',
+      'moderation' => switch (moderationAction) {
+        'approved' =>
+          contentType == 'comment'
+              ? 'Your comment was approved'
+              : 'Your reel was approved',
+        'flagged' =>
+          contentType == 'comment'
+              ? 'Your comment needs review'
+              : 'Your reel needs review',
+        'deleted' =>
+          contentType == 'comment'
+              ? 'Your comment was deleted'
+              : 'Your reel was deleted',
+        'removed' =>
+          contentType == 'comment'
+              ? 'Your comment was removed'
+              : 'Your reel was removed',
+        _ => 'KawAI updated your content',
+      },
+      _ => 'KawAI update',
+    };
+  }
+
+  static String _reelsNotificationBody(Map<String, dynamic> data) {
+    final type = (data['type'] as String?)?.trim().toLowerCase() ?? 'like';
+    final message = (data['message'] as String?)?.trim();
+    final commentText = (data['commentText'] as String?)?.trim();
+    final videoName = (data['videoName'] as String?)?.trim();
+    final actorUsername = (data['actorUsername'] as String?)?.trim();
+
+    if (type == 'moderation' && message != null && message.isNotEmpty) {
+      return message;
+    }
+    if (type == 'comment' && commentText != null && commentText.isNotEmpty) {
+      return commentText;
+    }
+    if (videoName != null && videoName.isNotEmpty) {
+      return videoName;
+    }
+    if (type == 'follow' && actorUsername != null && actorUsername.isNotEmpty) {
+      return '@$actorUsername';
+    }
+    return 'Open KamAI to view the latest reels activity.';
   }
 
   static int _adminTabIndexFromPayload(Map<String, dynamic> payload) {

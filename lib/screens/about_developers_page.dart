@@ -5,15 +5,15 @@ class AboutDevelopersPage extends StatelessWidget {
   const AboutDevelopersPage({super.key});
 
   // Color Palette extracted from KawAI Dashboard
-  static const Color _darkTeal = Color(0xFF2B5D6B);      // Top header
+  static const Color _darkTeal = Color(0xFF2B5D6B); // Top header
   // ignore: unused_field
-  static const Color _brandGold = Color(0xFFD4A850);     // Gold accent (greeting)
-  static const Color _creamBeige = Color(0xFFF5F2ED);    // Card background
+  static const Color _brandGold = Color(0xFFD4A850); // Gold accent (greeting)
+  static const Color _creamBeige = Color(0xFFF5F2ED); // Card background
   // ignore: unused_field
   static const Color _darkTealButton = Color(0xFF3D6B7A); // Button color
-  static const Color _lightMint = Color(0xFFD8E8E5);     // Light mint background
-  static const Color _darkGreen = Color(0xFF1F5047);     // Dark green accent
-  static const Color _pageBg = Color(0xFFF8F7F5);        // Page background
+  static const Color _lightMint = Color(0xFFD8E8E5); // Light mint background
+  static const Color _darkGreen = Color(0xFF1F5047); // Dark green accent
+  static const Color _pageBg = Color(0xFFF8F7F5); // Page background
 
   int get _uniqueRoleCount => AppKnowledgeBase.developers
       .expand((developer) => developer.roles)
@@ -31,11 +31,7 @@ class AboutDevelopersPage extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    _lightMint.withOpacity(0.3),
-                    _creamBeige,
-                    _pageBg,
-                  ],
+                  colors: [_lightMint.withOpacity(0.3), _creamBeige, _pageBg],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -46,18 +42,12 @@ class AboutDevelopersPage extends StatelessWidget {
           Positioned(
             top: 110,
             right: -54,
-            child: _GlowOrb(
-              size: 180,
-              color: _darkTeal.withOpacity(0.08),
-            ),
+            child: _GlowOrb(size: 180, color: _darkTeal.withOpacity(0.08)),
           ),
           Positioned(
             top: 360,
             left: -42,
-            child: _GlowOrb(
-              size: 128,
-              color: _lightMint.withOpacity(0.15),
-            ),
+            child: _GlowOrb(size: 128, color: _lightMint.withOpacity(0.15)),
           ),
           // Main content
           SafeArea(
@@ -175,10 +165,7 @@ class _TopBar extends StatelessWidget {
 }
 
 class _HeroSection extends StatelessWidget {
-  const _HeroSection({
-    required this.developerCount,
-    required this.roleCount,
-  });
+  const _HeroSection({required this.developerCount, required this.roleCount});
 
   final int developerCount;
   final int roleCount;
@@ -255,10 +242,7 @@ class _HeroSection extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _MetricPill(
-                  value: '$roleCount',
-                  label: 'Role Areas',
-                ),
+                child: _MetricPill(value: '$roleCount', label: 'Role Areas'),
               ),
             ],
           ),
@@ -280,10 +264,7 @@ class _HeroSection extends StatelessWidget {
 }
 
 class _MetricPill extends StatelessWidget {
-  const _MetricPill({
-    required this.value,
-    required this.label,
-  });
+  const _MetricPill({required this.value, required this.label});
 
   final String value;
   final String label;
@@ -349,10 +330,7 @@ class _HeroTag extends StatelessWidget {
 }
 
 class _DeveloperCard extends StatelessWidget {
-  const _DeveloperCard({
-    required this.developer,
-    required this.accentColor,
-  });
+  const _DeveloperCard({required this.developer, required this.accentColor});
 
   final DeveloperProfile developer;
   final Color accentColor;
@@ -534,42 +512,213 @@ class _DeveloperAvatar extends StatelessWidget {
   final String initials;
   final Color accentColor;
 
+  String get _heroTag => 'developer-photo-${developer.imagePath}';
+
+  void _openImageViewer(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _DeveloperPhotoViewerPage(
+          developer: developer,
+          initials: initials,
+          accentColor: accentColor,
+          heroTag: _heroTag,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageContent() {
+    return Image.asset(
+      developer.imagePath,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          color: accentColor,
+          alignment: Alignment.center,
+          child: Text(
+            initials,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 92,
-      height: 112,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            accentColor.withOpacity(0.92),
-            AboutDevelopersPage._darkTeal,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return GestureDetector(
+      onTap: () => _openImageViewer(context),
+      child: Hero(
+        tag: _heroTag,
+        child: Container(
+          width: 92,
+          height: 112,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                accentColor.withOpacity(0.92),
+                AboutDevelopersPage._darkTeal,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildImageContent(),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.45),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.zoom_in_rounded,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        borderRadius: BorderRadius.circular(28),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Image.asset(
-          developer.imagePath,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return Container(
-              color: accentColor,
-              alignment: Alignment.center,
-              child: Text(
-                initials,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
+    );
+  }
+}
+
+class _DeveloperPhotoViewerPage extends StatelessWidget {
+  const _DeveloperPhotoViewerPage({
+    required this.developer,
+    required this.initials,
+    required this.accentColor,
+    required this.heroTag,
+  });
+
+  final DeveloperProfile developer;
+  final String initials;
+  final Color accentColor;
+  final String heroTag;
+
+  Widget _buildLargeImage() {
+    return Image.asset(
+      developer.imagePath,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          color: accentColor,
+          alignment: Alignment.center,
+          child: Text(
+            initials,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 88,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F1D22),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 72, 20, 28),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Hero(
+                        tag: heroTag,
+                        child: Container(
+                          width: double.infinity,
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(34),
+                            gradient: LinearGradient(
+                              colors: [
+                                accentColor.withOpacity(0.95),
+                                AboutDevelopersPage._darkTeal,
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: accentColor.withOpacity(0.28),
+                                blurRadius: 24,
+                                offset: const Offset(0, 14),
+                              ),
+                            ],
+                          ),
+                          padding: const EdgeInsets.all(6),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(28),
+                            child: InteractiveViewer(
+                              minScale: 1,
+                              maxScale: 4,
+                              child: _buildLargeImage(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      developer.name,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Pinch or drag to view the photo closely.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.72),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black.withOpacity(0.28),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -577,10 +726,7 @@ class _DeveloperAvatar extends StatelessWidget {
 }
 
 class _GlowOrb extends StatelessWidget {
-  const _GlowOrb({
-    required this.size,
-    required this.color,
-  });
+  const _GlowOrb({required this.size, required this.color});
 
   final double size;
   final Color color;
@@ -590,10 +736,7 @@ class _GlowOrb extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }

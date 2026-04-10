@@ -192,13 +192,14 @@ class ReelsPage extends StatefulWidget {
   State<ReelsPage> createState() => _ReelsPageState();
 }
 
-class _ReelsPageState extends State<ReelsPage> {
+class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   List<_ReelItem> _allReels = [];
   List<_ReelItem> _reels = [];
   Set<String> _followingUserIds = <String>{};
   bool _isLoading = true;
   bool _isSwitchingFeed = false;
+  bool _isRouteVisible = true;
   int _currentIndex = 0;
   int _playRequestToken = 0;
   final Map<String, ReelsUserProfileData> _userProfileCache = {};
@@ -218,6 +219,7 @@ class _ReelsPageState extends State<ReelsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
     if (currentUserId != null) {
       _unreadNotificationCountStream =
@@ -231,11 +233,82 @@ class _ReelsPageState extends State<ReelsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     for (final r in _reels) {
       r.disposePlayer();
     }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (_isRouteVisible) {
+          unawaited(_resumeFeedPlayback());
+        }
+        break;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        _suspendFeedPlayback();
+        break;
+    }
+  }
+
+  void _suspendFeedPlayback() {
+    _playRequestToken++;
+    _disposeReelPlayers(_allReels);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _resumeFeedPlayback() async {
+    if (!mounted || !_isRouteVisible || _isLoading || _reels.isEmpty) {
+      return;
+    }
+
+    final resumeIndex = _currentIndex < _reels.length
+        ? _currentIndex
+        : _reels.length - 1;
+    _syncPlayersAround(resumeIndex);
+    if (!mounted) {
+      return;
+    }
+
+    setState(() => _currentIndex = resumeIndex);
+    await _activateReel(resumeIndex);
+    if (mounted && _isRouteVisible) {
+      _primeAround(resumeIndex);
+    }
+  }
+
+  Future<T?> _presentFromReels<T>(
+    Future<T?> Function() openView, {
+    Future<void> Function(T? result)? onReturn,
+  }) async {
+    _isRouteVisible = false;
+    _suspendFeedPlayback();
+
+    T? result;
+    try {
+      result = await openView();
+    } finally {
+      if (mounted) {
+        _isRouteVisible = true;
+        if (onReturn != null) {
+          await onReturn(result);
+        }
+        if (mounted) {
+          await _resumeFeedPlayback();
+        }
+      }
+    }
+
+    return result;
   }
 
   Future<ReelsUserProfileData> _getUserProfile(String uid) async {
@@ -357,7 +430,7 @@ class _ReelsPageState extends State<ReelsPage> {
 
     _resetFeedViewport();
 
-    if (filtered.isNotEmpty) {
+    if (_isRouteVisible && filtered.isNotEmpty) {
       _syncPlayersAround(0);
       unawaited(_activateReel(0));
       _primeAround(0);
@@ -464,20 +537,21 @@ class _ReelsPageState extends State<ReelsPage> {
   }
 
   Future<void> _openProfile(_ReelItem reel) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReelsProfilePage(
-          userId: reel.uid,
-          initialDisplayName: reel.displayName,
-          initialUsername: reel.username,
-          initialProfileImageUrl: reel.profileImageUrl,
-          initialRoleLabel: reel.roleLabel,
+    await _presentFromReels<void>(
+      () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReelsProfilePage(
+            userId: reel.uid,
+            initialDisplayName: reel.displayName,
+            initialUsername: reel.username,
+            initialProfileImageUrl: reel.profileImageUrl,
+            initialRoleLabel: reel.roleLabel,
+          ),
         ),
       ),
+      onReturn: (_) => _refreshFollowingFeedIfNeeded(),
     );
-
-    await _refreshFollowingFeedIfNeeded();
   }
 
   Future<void> _openNotifications() async {
@@ -490,10 +564,12 @@ class _ReelsPageState extends State<ReelsPage> {
       return;
     }
 
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReelsNotificationsPage(userId: currentUserId),
+    await _presentFromReels<void>(
+      () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReelsNotificationsPage(userId: currentUserId),
+        ),
       ),
     );
   }
@@ -513,35 +589,35 @@ class _ReelsPageState extends State<ReelsPage> {
         currentUser.email != null && currentUser.email!.isNotEmpty
         ? currentUser.email!.split('@').first.trim()
         : null;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReelsProfilePage(
-          userId: currentUser.uid,
-          initialDisplayName: profile?.displayName ?? currentUser.displayName,
-          initialUsername: profile?.username ?? emailPrefix,
-          initialProfileImageUrl:
-              profile?.profileImageUrl ?? currentUser.photoURL,
-          initialRoleLabel: profile?.roleLabel,
+    await _presentFromReels<void>(
+      () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReelsProfilePage(
+            userId: currentUser.uid,
+            initialDisplayName: profile?.displayName ?? currentUser.displayName,
+            initialUsername: profile?.username ?? emailPrefix,
+            initialProfileImageUrl:
+                profile?.profileImageUrl ?? currentUser.photoURL,
+            initialRoleLabel: profile?.roleLabel,
+          ),
         ),
       ),
+      onReturn: (_) async {
+        await _loadCurrentUserProfile(forceRefresh: true);
+        await _refreshFollowingFeedIfNeeded();
+      },
     );
-
-    unawaited(_loadCurrentUserProfile(forceRefresh: true));
-    unawaited(_refreshFollowingFeedIfNeeded());
   }
 
   Future<void> _openRecorder() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const CustomLibraryScreen()),
+    await _presentFromReels<void>(
+      () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CustomLibraryScreen()),
+      ),
+      onReturn: (_) => _refreshReels(),
     );
-
-    if (!mounted) {
-      return;
-    }
-
-    await _refreshReels();
   }
 
   Future<void> _openComments(int index) async {
@@ -550,17 +626,19 @@ class _ReelsPageState extends State<ReelsPage> {
     }
 
     final reel = _reels[index];
-    await showReelCommentsSheet(
-      context,
-      ownerUid: reel.uid,
-      fileName: reel.fileName,
-      videoName: reel.videoName,
-      onCommentCountChanged: (commentCount) {
-        if (!mounted) {
-          return;
-        }
-        setState(() => reel.commentCount = commentCount);
-      },
+    await _presentFromReels<void>(
+      () => showReelCommentsSheet(
+        context,
+        ownerUid: reel.uid,
+        fileName: reel.fileName,
+        videoName: reel.videoName,
+        onCommentCountChanged: (commentCount) {
+          if (!mounted) {
+            return;
+          }
+          setState(() => reel.commentCount = commentCount);
+        },
+      ),
     );
   }
 
@@ -580,37 +658,39 @@ class _ReelsPageState extends State<ReelsPage> {
   }) async {
     final controller = TextEditingController();
     try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: Text(title),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              minLines: 3,
-              maxLines: 5,
-              maxLength: 240,
-              decoration: InputDecoration(hintText: hintText),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
+      return await _presentFromReels<String>(
+        () => showDialog<String>(
+          context: context,
+          builder: (dialogContext) {
+            return AlertDialog(
+              title: Text(title),
+              content: TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 240,
+                decoration: InputDecoration(hintText: hintText),
               ),
-              FilledButton(
-                onPressed: () {
-                  final reason = controller.text.trim();
-                  if (reason.isEmpty) {
-                    return;
-                  }
-                  Navigator.of(dialogContext).pop(reason);
-                },
-                child: const Text('Send report'),
-              ),
-            ],
-          );
-        },
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final reason = controller.text.trim();
+                    if (reason.isEmpty) {
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(reason);
+                  },
+                  child: const Text('Send report'),
+                ),
+              ],
+            );
+          },
+        ),
       );
     } finally {
       controller.dispose();
@@ -695,37 +775,41 @@ class _ReelsPageState extends State<ReelsPage> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: KawAIColors.cream,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          'Delete Reel',
-          style: TextStyle(
-            color: KawAIColors.deepTeal,
-            fontWeight: FontWeight.w800,
+    final confirmed = await _presentFromReels<bool>(
+      () => showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: KawAIColors.cream,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
           ),
-        ),
-        content: Text(
-          'Delete "${reel.videoName}"? This cannot be undone.',
-          style: const TextStyle(color: KawAIColors.ink),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-              foregroundColor: Colors.white,
+          title: const Text(
+            'Delete Reel',
+            style: TextStyle(
+              color: KawAIColors.deepTeal,
+              fontWeight: FontWeight.w800,
             ),
-            child: const Text('Delete'),
           ),
-        ],
+          content: Text(
+            'Delete "${reel.videoName}"? This cannot be undone.',
+            style: const TextStyle(color: KawAIColors.ink),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
       ),
     );
 
@@ -928,7 +1012,7 @@ class _ReelsPageState extends State<ReelsPage> {
   }
 
   Future<void> _activateReel(int index) async {
-    if (index < 0 || index >= _reels.length) return;
+    if (!_isRouteVisible || index < 0 || index >= _reels.length) return;
     final requestToken = ++_playRequestToken;
 
     for (int i = 0; i < _reels.length; i++) {
@@ -940,6 +1024,7 @@ class _ReelsPageState extends State<ReelsPage> {
     await _prepareReel(index);
 
     if (!mounted ||
+        !_isRouteVisible ||
         requestToken != _playRequestToken ||
         _currentIndex != index ||
         !_reels[index].hasPlayer) {
@@ -1334,7 +1419,11 @@ class _ReelsPageState extends State<ReelsPage> {
           _buildTopOverlayButton(
             icon: Icons.arrow_back_rounded,
             tooltip: 'Back',
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              _isRouteVisible = false;
+              _suspendFeedPlayback();
+              Navigator.pop(context);
+            },
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1494,12 +1583,7 @@ class _ReelsPageState extends State<ReelsPage> {
                   ? (_isSwitchingFeed
                         ? null
                         : () => unawaited(_switchFeedTab(_ReelsFeedTab.forYou)))
-                  : () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const CustomLibraryScreen(),
-                      ),
-                    ),
+                  : () => unawaited(_openRecorder()),
               icon: Icon(
                 _isFollowingFeed ? Icons.auto_awesome_rounded : Icons.videocam,
                 size: 18,
