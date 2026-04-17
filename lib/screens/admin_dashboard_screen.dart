@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:kamai/services/admin_content_service.dart';
@@ -20,8 +23,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     with TickerProviderStateMixin {
   final _titleController = TextEditingController();
   final _messageController = TextEditingController();
+  final _imagePicker = ImagePicker();
   late final TabController _tabs;
   late final Future<AppAccessProfile> _accessFuture;
+  _AnnouncementImageSelection? _pendingAnnouncementImage;
   bool _isSigningOut = false;
 
   @override
@@ -56,9 +61,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       title: title,
       message: message,
       adminUid: adminUid,
+      imageBytes: _pendingAnnouncementImage?.bytes,
+      imageFileName: _pendingAnnouncementImage?.fileName,
+      imageContentType: _pendingAnnouncementImage?.contentType,
     );
     _titleController.clear();
     _messageController.clear();
+    setState(() => _pendingAnnouncementImage = null);
     _snack('Announcement published.', KawAIColors.deepTeal);
   }
 
@@ -73,6 +82,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       (_) => _AnnouncementEditorDialog(
         initialTitle: item.title,
         initialMessage: item.message,
+        initialImageUrl: item.imageUrl,
       ),
     );
 
@@ -91,8 +101,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       announcementId: item.id,
       title: title,
       message: message,
+      imageBytes: updated.imageSelection?.bytes,
+      imageFileName: updated.imageSelection?.fileName,
+      imageContentType: updated.imageSelection?.contentType,
+      removeImage: updated.removeImage,
     );
     _snack('Announcement updated.', KawAIColors.deepTeal);
+  }
+
+  Future<void> _pickPendingAnnouncementImage() async {
+    try {
+      final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
+      if (picked == null) {
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _pendingAnnouncementImage = _AnnouncementImageSelection(
+          bytes: bytes,
+          fileName: picked.name,
+          contentType: _announcementImageContentType(picked.name),
+        );
+      });
+    } catch (error) {
+      _snack('Unable to attach image.', Colors.red);
+    }
+  }
+
+  void _removePendingAnnouncementImage() {
+    setState(() => _pendingAnnouncementImage = null);
   }
 
   Future<void> _deleteAnnouncement(AdminAnnouncement item) async {
@@ -396,6 +436,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         _AnnouncementTab(
                           titleController: _titleController,
                           messageController: _messageController,
+                          selectedImage: _pendingAnnouncementImage,
+                          onPickImage: _pickPendingAnnouncementImage,
+                          onRemoveImage: _removePendingAnnouncementImage,
                           onPublish: _publishAnnouncement,
                           onEdit: _editAnnouncement,
                           onDelete: _deleteAnnouncement,
@@ -588,21 +631,56 @@ class _HeroChipData {
   final String subtitle;
 }
 
+String _announcementImageContentType(String fileName) {
+  final lower = fileName.trim().toLowerCase();
+  if (lower.endsWith('.png')) {
+    return 'image/png';
+  }
+  if (lower.endsWith('.webp')) {
+    return 'image/webp';
+  }
+  if (lower.endsWith('.gif')) {
+    return 'image/gif';
+  }
+  return 'image/jpeg';
+}
+
+class _AnnouncementImageSelection {
+  const _AnnouncementImageSelection({
+    required this.bytes,
+    required this.fileName,
+    required this.contentType,
+  });
+
+  final Uint8List bytes;
+  final String fileName;
+  final String contentType;
+}
+
 class _AnnouncementDraft {
-  const _AnnouncementDraft({required this.title, required this.message});
+  const _AnnouncementDraft({
+    required this.title,
+    required this.message,
+    this.imageSelection,
+    this.removeImage = false,
+  });
 
   final String title;
   final String message;
+  final _AnnouncementImageSelection? imageSelection;
+  final bool removeImage;
 }
 
 class _AnnouncementEditorDialog extends StatefulWidget {
   const _AnnouncementEditorDialog({
     required this.initialTitle,
     required this.initialMessage,
+    this.initialImageUrl,
   });
 
   final String initialTitle;
   final String initialMessage;
+  final String? initialImageUrl;
 
   @override
   State<_AnnouncementEditorDialog> createState() =>
@@ -612,6 +690,9 @@ class _AnnouncementEditorDialog extends StatefulWidget {
 class _AnnouncementEditorDialogState extends State<_AnnouncementEditorDialog> {
   late final TextEditingController _titleController;
   late final TextEditingController _messageController;
+  final _imagePicker = ImagePicker();
+  _AnnouncementImageSelection? _selectedImage;
+  bool _removeExistingImage = false;
 
   @override
   void initState() {
@@ -627,8 +708,49 @@ class _AnnouncementEditorDialogState extends State<_AnnouncementEditorDialog> {
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    try {
+      final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
+      if (picked == null) {
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _selectedImage = _AnnouncementImageSelection(
+          bytes: bytes,
+          fileName: picked.name,
+          contentType: _announcementImageContentType(picked.name),
+        );
+        _removeExistingImage = false;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to attach image.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _removeImage() {
+    setState(() {
+      _selectedImage = null;
+      _removeExistingImage = widget.initialImageUrl?.isNotEmpty == true;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasCurrentNetworkImage =
+        widget.initialImageUrl?.trim().isNotEmpty == true && !_removeExistingImage;
+
     return AlertDialog(
       title: const Text('Edit announcement'),
       content: SizedBox(
@@ -654,6 +776,35 @@ class _AnnouncementEditorDialogState extends State<_AnnouncementEditorDialog> {
                   labelText: 'Announcement message',
                 ),
               ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _pickImage,
+                    icon: const Icon(Icons.attach_file_rounded),
+                    label: Text(
+                      _selectedImage != null || hasCurrentNetworkImage
+                          ? 'Replace image'
+                          : 'Attach image',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_selectedImage != null || hasCurrentNetworkImage)
+                    TextButton.icon(
+                      onPressed: _removeImage,
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Remove'),
+                    ),
+                ],
+              ),
+              if (_selectedImage != null || hasCurrentNetworkImage) ...[
+                const SizedBox(height: 12),
+                _AnnouncementImagePreview(
+                  memoryBytes: _selectedImage?.bytes,
+                  imageUrl: hasCurrentNetworkImage ? widget.initialImageUrl : null,
+                  fileName: _selectedImage?.fileName,
+                ),
+              ],
             ],
           ),
         ),
@@ -669,6 +820,8 @@ class _AnnouncementEditorDialogState extends State<_AnnouncementEditorDialog> {
               _AnnouncementDraft(
                 title: _titleController.text,
                 message: _messageController.text,
+                imageSelection: _selectedImage,
+                removeImage: _removeExistingImage,
               ),
             );
           },
@@ -1352,6 +1505,9 @@ class _AnnouncementTab extends StatelessWidget {
   const _AnnouncementTab({
     required this.titleController,
     required this.messageController,
+    required this.selectedImage,
+    required this.onPickImage,
+    required this.onRemoveImage,
     required this.onPublish,
     required this.onEdit,
     required this.onDelete,
@@ -1359,6 +1515,9 @@ class _AnnouncementTab extends StatelessWidget {
 
   final TextEditingController titleController;
   final TextEditingController messageController;
+  final _AnnouncementImageSelection? selectedImage;
+  final VoidCallback onPickImage;
+  final VoidCallback onRemoveImage;
   final VoidCallback onPublish;
   final ValueChanged<AdminAnnouncement> onEdit;
   final ValueChanged<AdminAnnouncement> onDelete;
@@ -1399,6 +1558,32 @@ class _AnnouncementTab extends StatelessWidget {
                   labelText: 'Announcement message',
                 ),
               ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onPickImage,
+                    icon: const Icon(Icons.attach_file_rounded),
+                    label: Text(
+                      selectedImage != null ? 'Replace image' : 'Attach image',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (selectedImage != null)
+                    TextButton.icon(
+                      onPressed: onRemoveImage,
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Remove'),
+                    ),
+                ],
+              ),
+              if (selectedImage != null) ...[
+                const SizedBox(height: 12),
+                _AnnouncementImagePreview(
+                  memoryBytes: selectedImage!.bytes,
+                  fileName: selectedImage!.fileName,
+                ),
+              ],
               const SizedBox(height: 16),
               Align(
                 alignment: Alignment.centerRight,
@@ -1465,6 +1650,12 @@ class _AnnouncementTab extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(item.message),
+                                if (item.imageUrl != null) ...[
+                                  const SizedBox(height: 12),
+                                  _AnnouncementImagePreview(
+                                    imageUrl: item.imageUrl,
+                                  ),
+                                ],
                               ],
                             );
 
@@ -1528,6 +1719,81 @@ class _AnnouncementTab extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+class _AnnouncementImagePreview extends StatelessWidget {
+  const _AnnouncementImagePreview({
+    this.memoryBytes,
+    this.imageUrl,
+    this.fileName,
+  });
+
+  final Uint8List? memoryBytes;
+  final String? imageUrl;
+  final String? fileName;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget child;
+    if (memoryBytes != null) {
+      child = Image.memory(
+        memoryBytes!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const _AnnouncementImageFallback(),
+      );
+    } else if (imageUrl?.trim().isNotEmpty == true) {
+      child = Image.network(
+        imageUrl!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const _AnnouncementImageFallback(),
+      );
+    } else {
+      child = const _AnnouncementImageFallback();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            width: double.infinity,
+            height: 180,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: KawAIColors.mist),
+              child: child,
+            ),
+          ),
+        ),
+        if (fileName != null && fileName!.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            fileName!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: KawAIColors.mutedInk,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _AnnouncementImageFallback extends StatelessWidget {
+  const _AnnouncementImageFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(
+        Icons.image_not_supported_outlined,
+        color: KawAIColors.mutedInk,
+        size: 34,
+      ),
     );
   }
 }

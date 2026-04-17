@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -6,7 +5,6 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:kamai/models/flashcard_models.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
@@ -36,6 +34,9 @@ Color _leaderboardRankColor(int rank) {
 
 enum _FlashcardCategory { letter, number, wordPhrase }
 
+const String _supplementalCategoryLabel =
+    'Colors, Days, Months & WH Questions';
+
 class _FlashcardAssetItem {
   final String id;
   final String answer;
@@ -56,165 +57,225 @@ class _FlashcardAssetItem {
       case _FlashcardCategory.number:
         return 'Which number is shown?';
       case _FlashcardCategory.wordPhrase:
-        return 'Which word or phrase is shown?';
+        return 'Which sign is shown?';
     }
   }
 }
 
-class _WordPhraseSpec {
+class _SupplementalSignSpec {
   final String id;
   final String answer;
-  final String fileName;
+  final String assetPath;
 
-  const _WordPhraseSpec({
+  const _SupplementalSignSpec({
     required this.id,
     required this.answer,
-    required this.fileName,
+    required this.assetPath,
   });
 }
 
-const List<_WordPhraseSpec> _fallbackWordPhraseSpecs = [
-  _WordPhraseSpec(
-    id: 'phrase_what_is_your_name',
-    answer: 'What is your name',
-    fileName: 'What-is-your-name.webp',
+const List<_SupplementalSignSpec> _supplementalSignSpecs = [
+  _SupplementalSignSpec(
+    id: 'color_black',
+    answer: 'Black',
+    assetPath: 'lib/learnscreens/Colors/videos/BLACK.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_youre_welcome',
-    answer: "You're welcome",
-    fileName: 'Youre-welcome.webp',
+  _SupplementalSignSpec(
+    id: 'color_blue',
+    answer: 'Blue',
+    assetPath: 'lib/learnscreens/Colors/videos/BLUE.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_nice_to_meet_you',
-    answer: 'Nice to meet you',
-    fileName: 'Nice-to-meet-you.webp',
+  _SupplementalSignSpec(
+    id: 'color_brown_variant_1',
+    answer: 'Brown Variant 1',
+    assetPath: 'lib/learnscreens/Colors/videos/BROWN VARIANT 1.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_good_afternoon',
-    answer: 'Good afternoon',
-    fileName: 'Good-afternoon.webp',
+  _SupplementalSignSpec(
+    id: 'color_brown_variant_2',
+    answer: 'Brown Variant 2',
+    assetPath: 'lib/learnscreens/Colors/videos/BROWN VARIANT 2.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_how_are_you',
-    answer: 'How are you',
-    fileName: 'how-are-you.webp',
+  _SupplementalSignSpec(
+    id: 'color_gold',
+    answer: 'Gold',
+    assetPath: 'lib/learnscreens/Colors/videos/GOLD.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_i_love_you',
-    answer: 'I love you',
-    fileName: 'I-love-you.webp',
+  _SupplementalSignSpec(
+    id: 'color_gray',
+    answer: 'Gray',
+    assetPath: 'lib/learnscreens/Colors/videos/GRAY.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_see_you_later',
-    answer: 'See you later',
-    fileName: 'See-You-Later.webp',
+  _SupplementalSignSpec(
+    id: 'color_green',
+    answer: 'Green',
+    assetPath: 'lib/learnscreens/Colors/videos/GREEN.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_open_door',
-    answer: 'Open door',
-    fileName: 'Open-door.webp',
+  _SupplementalSignSpec(
+    id: 'color_orange',
+    answer: 'Orange',
+    assetPath: 'lib/learnscreens/Colors/videos/ORANGE.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_emergency',
-    answer: 'Emergency',
-    fileName: 'Emergency.webp',
+  _SupplementalSignSpec(
+    id: 'color_pink',
+    answer: 'Pink',
+    assetPath: 'lib/learnscreens/Colors/videos/PINK.webp',
   ),
-  _WordPhraseSpec(
-    id: 'phrase_understand',
-    answer: 'Understand',
-    fileName: 'Understand.webp',
+  _SupplementalSignSpec(
+    id: 'color_red',
+    answer: 'Red',
+    assetPath: 'lib/learnscreens/Colors/videos/RED.webp',
   ),
-];
-
-const List<_WordPhraseSpec> _fallbackWordOnlySpecs = [
-  _WordPhraseSpec(
-    id: 'word_yes',
-    answer: 'Yes',
-    fileName: 'Yes.webp',
+  _SupplementalSignSpec(
+    id: 'color_silver',
+    answer: 'Silver',
+    assetPath: 'lib/learnscreens/Colors/videos/SILVER.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_no',
-    answer: 'No',
-    fileName: 'No.webp',
+  _SupplementalSignSpec(
+    id: 'color_violet',
+    answer: 'Violet',
+    assetPath: 'lib/learnscreens/Colors/videos/VIOLET.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_what',
+  _SupplementalSignSpec(
+    id: 'color_white',
+    answer: 'White',
+    assetPath: 'lib/learnscreens/Colors/videos/WHITE.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'color_yellow',
+    answer: 'Yellow',
+    assetPath: 'lib/learnscreens/Colors/videos/YELLOW.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_monday',
+    answer: 'Monday',
+    assetPath: 'lib/learnscreens/Days/videos/MONDAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_tuesday',
+    answer: 'Tuesday',
+    assetPath: 'lib/learnscreens/Days/videos/TUESDAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_wednesday',
+    answer: 'Wednesday',
+    assetPath: 'lib/learnscreens/Days/videos/WEDNESDAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_thursday',
+    answer: 'Thursday',
+    assetPath: 'lib/learnscreens/Days/videos/THURSDAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_friday',
+    answer: 'Friday',
+    assetPath: 'lib/learnscreens/Days/videos/FRIDAY_.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_saturday',
+    answer: 'Saturday',
+    assetPath: 'lib/learnscreens/Days/videos/SATURDAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'day_sunday',
+    answer: 'Sunday',
+    assetPath: 'lib/learnscreens/Days/videos/SUNDAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_january',
+    answer: 'January',
+    assetPath: 'lib/learnscreens/Months/videos/JANUARY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_february',
+    answer: 'February',
+    assetPath: 'lib/learnscreens/Months/videos/FEBRUARY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_march',
+    answer: 'March',
+    assetPath: 'lib/learnscreens/Months/videos/MARCH.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_april',
+    answer: 'April',
+    assetPath: 'lib/learnscreens/Months/videos/APRIL.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_may',
+    answer: 'May',
+    assetPath: 'lib/learnscreens/Months/videos/MAY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_june',
+    answer: 'June',
+    assetPath: 'lib/learnscreens/Months/videos/JUNE.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_july',
+    answer: 'July',
+    assetPath: 'lib/learnscreens/Months/videos/JULY.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_august',
+    answer: 'August',
+    assetPath: 'lib/learnscreens/Months/videos/AUGUST.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_september',
+    answer: 'September',
+    assetPath: 'lib/learnscreens/Months/videos/SEPTEMBER.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_october',
+    answer: 'October',
+    assetPath: 'lib/learnscreens/Months/videos/OCTOBER.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_november',
+    answer: 'November',
+    assetPath: 'lib/learnscreens/Months/videos/NOVEMBER.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'month_december',
+    answer: 'December',
+    assetPath: 'lib/learnscreens/Months/videos/DECEMBER_.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'wh_how',
+    answer: 'How',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/HOW.webp',
+  ),
+  _SupplementalSignSpec(
+    id: 'wh_what',
     answer: 'What',
-    fileName: 'What.webp',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/WHAT.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_you',
-    answer: 'You',
-    fileName: 'You.webp',
+  _SupplementalSignSpec(
+    id: 'wh_when',
+    answer: 'When',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/WHEN.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_welcome',
-    answer: 'Welcome',
-    fileName: 'Welcome.webp',
+  _SupplementalSignSpec(
+    id: 'wh_where',
+    answer: 'Where',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/WHERE_.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_walk',
-    answer: 'Walk',
-    fileName: 'Walk.webp',
+  _SupplementalSignSpec(
+    id: 'wh_which',
+    answer: 'Which',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/WHICH.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_wait',
-    answer: 'Wait',
-    fileName: 'Wait.webp',
+  _SupplementalSignSpec(
+    id: 'wh_who',
+    answer: 'Who',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/WHO.webp',
   ),
-  _WordPhraseSpec(
-    id: 'word_read',
-    answer: 'Read',
-    fileName: 'Read.webp',
-  ),
-  _WordPhraseSpec(
-    id: 'word_home',
-    answer: 'Home',
-    fileName: 'Home.webp',
-  ),
-  _WordPhraseSpec(
-    id: 'word_help',
-    answer: 'Help',
-    fileName: 'Help.webp',
+  _SupplementalSignSpec(
+    id: 'wh_why',
+    answer: 'Why',
+    assetPath: 'lib/learnscreens/WH_QUESTIONS/videos/WHY.webp',
   ),
 ];
-
-String _normalizeWordPhraseAnswer(String fileName) {
-  final baseName = fileName.replaceAll(
-    RegExp(r'\.(gif|webp)$', caseSensitive: false),
-    '',
-  );
-  final normalized = baseName
-      .replaceAll(RegExp(r'[-_]+'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  if (normalized.isEmpty) {
-    return baseName;
-  }
-
-  final lower = normalized.toLowerCase();
-  const overrides = {
-    'asl': 'ASL',
-    'youre welcome': "You're welcome",
-  };
-  final override = overrides[lower];
-  if (override != null) {
-    return override;
-  }
-
-  return lower[0].toUpperCase() + lower.substring(1);
-}
-
-String _buildWordPhraseId(String fileName) {
-  final baseName = fileName.replaceAll(
-    RegExp(r'\.(gif|webp)$', caseSensitive: false),
-    '',
-  );
-  return baseName
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-      .replaceAll(RegExp(r'^_+|_+$'), '');
-}
 
 class _FlashcardQuiz {
   final String id;
@@ -243,7 +304,7 @@ class _DifficultyConfig {
   final int letterEndExclusive;
   final int numberStart;
   final int numberEndInclusive;
-  final int wordPhraseCount;
+  final int supplementalCount;
   final int choiceCount;
 
   const _DifficultyConfig({
@@ -251,7 +312,7 @@ class _DifficultyConfig {
     required this.letterEndExclusive,
     required this.numberStart,
     required this.numberEndInclusive,
-    required this.wordPhraseCount,
+    required this.supplementalCount,
     required this.choiceCount,
   });
 }
@@ -495,8 +556,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   late Stopwatch _timer;
   String? _selectedDifficulty;
   String? _lastQuizAssetId;
-  List<_FlashcardAssetItem> _wordPhraseItems = [];
-  Future<void>? _wordPhraseItemsLoadFuture;
   late final String _sessionUserId;
   late final String _quizSessionId;
   late final Stream<QuerySnapshot<Map<String, dynamic>>>
@@ -514,8 +573,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       'sounds/countdown_5_seconds.mp3';
   static const String _correctAudioAsset = 'sounds/correct.mp3';
   static const String _wrongAudioAsset = 'sounds/wrong.mp3';
-  static const String _wordPhraseAssetBasePath =
-      'lib/learnscreens/word&phrases/';
   static const int _countdownDurationSeconds = 5;
   static const int _quizzesPerSession = 10;
   static const int _recentSessionRetentionDays = 3;
@@ -559,8 +616,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
   Future<void> _initializeApp() async {
     try {
-      await _ensureWordPhraseItemsLoaded();
-      // Generate initial quizzes
       await _generateQuizzes();
     } catch (e) {
       debugPrint('Error initializing app: $e');
@@ -1594,7 +1649,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     );
   }
 
-  /// Generate multiple quizzes from local GIF assets.
+  /// Generate multiple quizzes from local lesson assets.
   Future<void> _generateQuizzes() async {
     if (!mounted) return;
 
@@ -1611,7 +1666,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     });
 
     try {
-      await _ensureWordPhraseItemsLoaded();
       final generatedQuizzes = _buildRandomQuizzes();
 
       if (mounted) {
@@ -1735,72 +1789,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     }
   }
 
-  Future<void> _ensureWordPhraseItemsLoaded() {
-    _wordPhraseItemsLoadFuture ??= _loadWordPhraseItems();
-    return _wordPhraseItemsLoadFuture!;
-  }
-
-  Future<void> _loadWordPhraseItems() async {
-    try {
-      final manifestJson = await rootBundle.loadString('AssetManifest.json');
-      final manifest = jsonDecode(manifestJson) as Map<String, dynamic>;
-      final assetPaths =
-          manifest.keys
-              .where(
-                (assetPath) =>
-                    assetPath.startsWith(_wordPhraseAssetBasePath) &&
-                    (assetPath.toLowerCase().endsWith('.webp') ||
-                        assetPath.toLowerCase().endsWith('.gif')),
-              )
-              .toList()
-            ..sort();
-
-      if (assetPaths.isEmpty) {
-        debugPrint(
-          'No word/phrase animation assets were found in the asset manifest.',
-        );
-        _wordPhraseItems = _buildFallbackWordPhraseItems();
-        return;
-      }
-
-      _wordPhraseItems = assetPaths.map((assetPath) {
-        final fileName = assetPath.split('/').last;
-        return _FlashcardAssetItem(
-          id: _buildWordPhraseId(fileName),
-          answer: _normalizeWordPhraseAnswer(fileName),
-          assetPath: assetPath,
-          category: _FlashcardCategory.wordPhrase,
-        );
-      }).toList();
-    } catch (e) {
-      debugPrint('Error loading word/phrase GIF assets: $e');
-      _wordPhraseItems = _buildFallbackWordPhraseItems();
-    }
-  }
-
-  bool _isPhraseAsset(_FlashcardAssetItem item) {
-    return item.answer.contains(' ');
-  }
-
-  List<_FlashcardAssetItem> _buildFallbackWordPhraseItems({
-    bool wordsOnly = false,
-  }) {
-    final specs = wordsOnly
-        ? _fallbackWordOnlySpecs
-        : [..._fallbackWordOnlySpecs, ..._fallbackWordPhraseSpecs];
-
-    return specs
-        .map(
-          (spec) => _FlashcardAssetItem(
-            id: spec.id,
-            answer: spec.answer,
-            assetPath: '$_wordPhraseAssetBasePath${spec.fileName}',
-            category: _FlashcardCategory.wordPhrase,
-          ),
-        )
-        .toList();
-  }
-
   _DifficultyConfig _difficultyConfig(String difficulty) {
     switch (difficulty) {
       case 'easy':
@@ -1809,7 +1797,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           letterEndExclusive: 8,
           numberStart: 1,
           numberEndInclusive: 4,
-          wordPhraseCount: 5,
+          supplementalCount: 5,
           choiceCount: 4,
         );
       case 'medium':
@@ -1818,7 +1806,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           letterEndExclusive: 18,
           numberStart: 5,
           numberEndInclusive: 7,
-          wordPhraseCount: 7,
+          supplementalCount: 7,
           choiceCount: 4,
         );
       case 'hard':
@@ -1827,7 +1815,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           letterEndExclusive: 26,
           numberStart: 8,
           numberEndInclusive: 10,
-          wordPhraseCount: 0,
+          supplementalCount: 0,
           choiceCount: 5,
         );
       default:
@@ -1836,7 +1824,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           letterEndExclusive: 26,
           numberStart: 1,
           numberEndInclusive: 10,
-          wordPhraseCount: 10,
+          supplementalCount: 10,
           choiceCount: 4,
         );
     }
@@ -1903,22 +1891,19 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     );
   }
 
-  List<_FlashcardAssetItem> _buildWordPhraseItems({
-    int? count,
-    bool wordsOnly = false,
-  }) {
-    final items = _wordPhraseItems.isNotEmpty
-        ? _wordPhraseItems
-        : _buildFallbackWordPhraseItems(wordsOnly: wordsOnly);
-    final filteredItems = wordsOnly
-        ? items.where((item) => !_isPhraseAsset(item)).toList()
-        : items;
-    if (filteredItems.isEmpty) {
-      return const [];
-    }
-
-    final shuffled = List<_FlashcardAssetItem>.from(filteredItems)
+  List<_FlashcardAssetItem> _buildSupplementalItems({int? count}) {
+    final shuffled = _supplementalSignSpecs
+        .map(
+          (spec) => _FlashcardAssetItem(
+            id: spec.id,
+            answer: spec.answer,
+            assetPath: spec.assetPath,
+            category: _FlashcardCategory.wordPhrase,
+          ),
+        )
+        .toList()
       ..shuffle(_random);
+
     if (count == null || count <= 0 || count >= shuffled.length) {
       return shuffled;
     }
@@ -1928,17 +1913,14 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
   List<_FlashcardAssetItem> _buildAvailableAssetItems(String difficulty) {
     if (difficulty == 'hard') {
-      return _buildWordPhraseItems();
+      return _buildSupplementalItems();
     }
 
     final config = _difficultyConfig(difficulty);
     return [
       ..._buildLetterItems(config.letterStartIndex, config.letterEndExclusive),
       ..._buildNumberItems(config.numberStart, config.numberEndInclusive),
-      ..._buildWordPhraseItems(
-        count: config.wordPhraseCount,
-        wordsOnly: true,
-      ),
+      ..._buildSupplementalItems(count: config.supplementalCount),
     ];
   }
 
@@ -3039,7 +3021,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
           correctCount: 0,
         ),
         wordPhrases: const _ProgressAreaStats(
-          label: 'Words & Phrases',
+          label: _supplementalCategoryLabel,
           attempts: 0,
           correctCount: 0,
         ),
@@ -3104,7 +3086,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
       correctCount: numbers.correctCount,
     );
     final wordPhraseStats = _ProgressAreaStats(
-      label: 'Words & Phrases',
+      label: _supplementalCategoryLabel,
       attempts: wordPhrases.attemptCount,
       correctCount: wordPhrases.correctCount,
     );
@@ -3183,7 +3165,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
     final grouped = <String, List<_ProgressFocusItem>>{
       'Letters': <_ProgressFocusItem>[],
       'Numbers': <_ProgressFocusItem>[],
-      'Words & Phrases': <_ProgressFocusItem>[],
+      _supplementalCategoryLabel: <_ProgressFocusItem>[],
     };
 
     for (final item in items) {
@@ -3191,7 +3173,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
           ? 'Numbers'
           : _isLetterAnswer(item.label)
           ? 'Letters'
-          : 'Words & Phrases';
+          : _supplementalCategoryLabel;
       grouped[label]!.add(item);
     }
 
@@ -3646,7 +3628,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                         const SizedBox(height: 10),
                         _buildPracticeCategoryCard(
                           data.wordPhrases,
-                          groupedWeakItems['Words & Phrases'] ??
+                          groupedWeakItems[_supplementalCategoryLabel] ??
                               const <_ProgressFocusItem>[],
                           _brandAccent,
                           Icons.chat_bubble_outline_rounded,

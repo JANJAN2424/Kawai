@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:kamai/learnscreens/Colors/color.dart';
+import 'package:kamai/learnscreens/Days/days.dart';
 import 'package:kamai/learnscreens/Letters/letter.dart';
+import 'package:kamai/learnscreens/Months/months.dart';
+import 'package:kamai/learnscreens/WH_QUESTIONS/wh.dart';
 import 'package:kamai/learnscreens/numbers/number.dart';
 import 'package:kamai/screens/app_information_page.dart';
 import 'package:kamai/screens/camera_flashcard_screen.dart';
@@ -155,9 +159,29 @@ class _HomeScreenState extends State<HomeScreen>
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: Text(
-            announcement.message,
-            style: const TextStyle(color: KawAIColors.ink),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (announcement.imageUrl != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.network(
+                      announcement.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const SizedBox.shrink(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Text(
+                  announcement.message,
+                  style: const TextStyle(color: KawAIColors.ink),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -296,9 +320,19 @@ class _HomeScreenState extends State<HomeScreen>
 
     const lessons = [
       _LessonCardData(
-        title: 'KawAI Flashcards Quiz',
+        title: 'Flashcards Quiz',
         subtitle: 'Master your technique',
         artwork: _MiniCameraArtwork(),
+      ),
+      _LessonCardData(
+        title: 'Months',
+        subtitle: 'Study month signs',
+        artwork: _MonthsArtwork(),
+      ),
+      _LessonCardData(
+        title: 'Days',
+        subtitle: 'Learn day signs',
+        artwork: _DaysArtwork(),
       ),
       _LessonCardData(
         title: 'Numbers Hub',
@@ -311,7 +345,17 @@ class _HomeScreenState extends State<HomeScreen>
         artwork: _LettersArtwork(),
       ),
       _LessonCardData(
-        title: 'System Information',
+        title: 'Colors Corner',
+        subtitle: 'Learn sign colors',
+        artwork: _ColorsArtwork(),
+      ),
+      _LessonCardData(
+        title: 'WH Questions',
+        subtitle: 'Practice question words',
+        artwork: _WhQuestionsArtwork(),
+      ),
+      _LessonCardData(
+        title: 'System Info',
         subtitle: 'App overview & workflow',
         artwork: _SystemInfoArtwork(),
       ),
@@ -376,12 +420,24 @@ class _HomeScreenState extends State<HomeScreen>
                             _pushPage(const CameraFlashcardScreen());
                             break;
                           case 1:
-                            _pushPage(const NumbersScreen());
+                            _pushPage(const MonthsScreen());
                             break;
                           case 2:
-                            _pushPage(const LettersScreen());
+                            _pushPage(const DaysScreen());
                             break;
                           case 3:
+                            _pushPage(const NumbersScreen());
+                            break;
+                          case 4:
+                            _pushPage(const LettersScreen());
+                            break;
+                          case 5:
+                            _pushPage(const ColorsScreen());
+                            break;
+                          case 6:
+                            _pushPage(const WhWordsScreen());
+                            break;
+                          case 7:
                             _pushPage(const AppInformationPage());
                             break;
                         }
@@ -602,7 +658,7 @@ class _LessonSection extends StatelessWidget {
                 crossAxisCount: singleColumn ? 1 : 2,
                 crossAxisSpacing: 14,
                 mainAxisSpacing: 14,
-                childAspectRatio: singleColumn ? 1.55 : 0.98,
+                childAspectRatio: singleColumn ? 1.4 : 0.82,
               ),
               itemBuilder: (context, index) {
                 return _LessonBoxCard(
@@ -754,14 +810,14 @@ class _LessonBoxCard extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: compact ? 52 : 58, child: data.artwork),
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 44 : 50, child: data.artwork),
+              const SizedBox(height: 8),
               Text(
                 data.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: compact ? 18 : 20,
+                  fontSize: compact ? 17 : 19,
                   fontWeight: FontWeight.w800,
                   color: KawAIColors.gold,
                   height: 1.05,
@@ -1078,6 +1134,122 @@ class _LettersArtwork extends StatelessWidget {
           color: KawAIColors.deepTeal,
           height: 1,
         ),
+      ),
+    );
+  }
+}
+
+class _ColorsArtwork extends StatelessWidget {
+  const _ColorsArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: const [
+          _ColorSwatch(color: Color(0xFFE25555)),
+          SizedBox(width: 6),
+          _ColorSwatch(color: Color(0xFFF0B74A)),
+          SizedBox(width: 6),
+          _ColorSwatch(color: Color(0xFF5BAF6A)),
+          SizedBox(width: 6),
+          _ColorSwatch(color: Color(0xFF4C86D9)),
+        ],
+      ),
+    );
+  }
+}
+
+class _WhQuestionsArtwork extends StatelessWidget {
+  const _WhQuestionsArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: KawAIColors.deepTeal.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Text(
+          'WH?',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w900,
+            color: KawAIColors.deepTeal,
+            height: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthsArtwork extends StatelessWidget {
+  const _MonthsArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: KawAIColors.deepTeal.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(
+          Icons.calendar_month_rounded,
+          size: 30,
+          color: KawAIColors.deepTeal,
+        ),
+      ),
+    );
+  }
+}
+
+class _DaysArtwork extends StatelessWidget {
+  const _DaysArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: KawAIColors.deepTeal.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(
+          Icons.view_week_rounded,
+          size: 30,
+          color: KawAIColors.deepTeal,
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorSwatch extends StatelessWidget {
+  const _ColorSwatch({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 18,
+      height: 46,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
       ),
     );
   }

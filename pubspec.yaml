@@ -61,9 +61,40 @@ flutter:
     - assets/config/
     - assets/profiles/
     - assets/sounds/
-    - "lib/learnscreens/word&phrases/"
     - lib/learnscreens/numbers/videos/
     - lib/learnscreens/Letters/videos/
+    - lib/learnscreens/Colors/videos/
+    #DAYS
+    - lib/learnscreens/Days/videos/MONDAY.webp
+    - lib/learnscreens/Days/videos/TUESDAY.webp
+    - lib/learnscreens/Days/videos/WEDNESDAY.webp
+    - lib/learnscreens/Days/videos/THURSDAY.webp
+    - lib/learnscreens/Days/videos/FRIDAY_.webp
+    - lib/learnscreens/Days/videos/SATURDAY.webp
+    - lib/learnscreens/Days/videos/SUNDAY.webp
+
+    #MONTHS
+    - lib/learnscreens/Months/videos/APRIL.webp
+    - lib/learnscreens/Months/videos/AUGUST.webp
+    - lib/learnscreens/Months/videos/DECEMBER_.webp
+    - lib/learnscreens/Months/videos/FEBRUARY.webp
+    - lib/learnscreens/Months/videos/JANUARY.webp
+    - lib/learnscreens/Months/videos/JULY.webp
+    - lib/learnscreens/Months/videos/JUNE.webp
+    - lib/learnscreens/Months/videos/MARCH.webp
+    - lib/learnscreens/Months/videos/MAY.webp
+    - lib/learnscreens/Months/videos/NOVEMBER.webp
+    - lib/learnscreens/Months/videos/OCTOBER.webp
+    - lib/learnscreens/Months/videos/SEPTEMBER.webp
+
+    #WH_Questions
+    - lib/learnscreens/WH_QUESTIONS/videos/HOW.webp
+    - lib/learnscreens/WH_QUESTIONS/videos/WHAT.webp
+    - lib/learnscreens/WH_QUESTIONS/videos/WHEN.webp
+    - lib/learnscreens/WH_QUESTIONS/videos/WHERE_.webp
+    - lib/learnscreens/WH_QUESTIONS/videos/WHICH.webp
+    - lib/learnscreens/WH_QUESTIONS/videos/WHO.webp
+    - lib/learnscreens/WH_QUESTIONS/videos/WHY.webp
 
     # AI Kam Model
     - assets/model_unquant.tflite

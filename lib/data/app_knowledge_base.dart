@@ -65,7 +65,7 @@ class AppKnowledgeBase {
     DeveloperProfile(
       name: 'Edgardo S. Patrimonio Jr',
       email: 'espatrimoniojr@nemsu.edu.ph',
-      roles: ['Mobile Application Developer', 'Model Training Specialist', 'Assistant UI/UX Designer','Innovation Manager'],
+      roles: ['Lead Mobile Application Developer', 'Model Training Specialist', 'Assistant UI/UX Designer','Innovation Manager'],
       imagePath: 'assets/profiles/Edgardo S. Patrimonio Jr.jpg',
     ),
     DeveloperProfile(

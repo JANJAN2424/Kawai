@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -71,6 +72,7 @@ class AdminAnnouncement {
     required this.id,
     required this.title,
     required this.message,
+    required this.imageUrl,
     required this.isActive,
     required this.createdAt,
   });
@@ -78,6 +80,7 @@ class AdminAnnouncement {
   final String id;
   final String title;
   final String message;
+  final String? imageUrl;
   final bool isActive;
   final DateTime? createdAt;
 
@@ -90,6 +93,9 @@ class AdminAnnouncement {
       id: snapshot.id,
       title: (data['title'] as String?)?.trim() ?? 'Announcement',
       message: (data['message'] as String?)?.trim() ?? '',
+      imageUrl: (data['imageUrl'] as String?)?.trim().isNotEmpty == true
+          ? (data['imageUrl'] as String).trim()
+          : null,
       isActive: data['isActive'] == true,
       createdAt: createdAtValue is Timestamp ? createdAtValue.toDate() : null,
     );
@@ -284,6 +290,35 @@ class AdminContentService {
         .collection('users')
         .doc(userId)
         .collection('announcement_receipts');
+  }
+
+  static Future<String> _uploadAnnouncementImage({
+    required Uint8List bytes,
+    required String announcementId,
+    required String adminUid,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final sanitizedName = fileName.trim().isEmpty
+        ? 'announcement_image.jpg'
+        : fileName.trim().replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+    final ref = _storage.ref().child(
+      'announcements/$adminUid/$announcementId/$sanitizedName',
+    );
+    await ref.putData(bytes, SettableMetadata(contentType: contentType));
+    return ref.getDownloadURL();
+  }
+
+  static Future<void> _deleteAnnouncementImage(String? imageUrl) async {
+    final normalized = imageUrl?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      return;
+    }
+    try {
+      await _storage.refFromURL(normalized).delete();
+    } catch (error) {
+      debugPrint('Failed to delete announcement image: $error');
+    }
   }
 
   static String queueItemId({
@@ -725,6 +760,9 @@ class AdminContentService {
     required String title,
     required String message,
     required String adminUid,
+    Uint8List? imageBytes,
+    String? imageFileName,
+    String? imageContentType,
   }) async {
     final batch = _firestore.batch();
     final existingAnnouncements = await _announcementRef
@@ -738,9 +776,20 @@ class AdminContentService {
     }
 
     final newAnnouncement = _announcementRef.doc();
+    String? imageUrl;
+    if (imageBytes != null) {
+      imageUrl = await _uploadAnnouncementImage(
+        bytes: imageBytes,
+        announcementId: newAnnouncement.id,
+        adminUid: adminUid,
+        fileName: imageFileName ?? 'announcement_image.jpg',
+        contentType: imageContentType ?? 'image/jpeg',
+      );
+    }
     batch.set(newAnnouncement, {
       'title': title.trim(),
       'message': message.trim(),
+      'imageUrl': imageUrl ?? '',
       'isActive': true,
       'createdBy': adminUid,
       'createdAt': FieldValue.serverTimestamp(),
@@ -753,10 +802,44 @@ class AdminContentService {
     required String announcementId,
     required String title,
     required String message,
-  }) {
+    Uint8List? imageBytes,
+    String? imageFileName,
+    String? imageContentType,
+    bool removeImage = false,
+  }) async {
+    final snapshot = await _announcementRef.doc(announcementId).get();
+    final existingData = snapshot.data() ?? const <String, dynamic>{};
+    final existingImageUrl = (existingData['imageUrl'] as String?)?.trim();
+
+    String? nextImageUrl = existingImageUrl?.isNotEmpty == true
+        ? existingImageUrl
+        : null;
+
+    if (removeImage && nextImageUrl != null) {
+      await _deleteAnnouncementImage(nextImageUrl);
+      nextImageUrl = null;
+    }
+
+    if (imageBytes != null) {
+      if (nextImageUrl != null) {
+        await _deleteAnnouncementImage(nextImageUrl);
+      }
+      nextImageUrl = await _uploadAnnouncementImage(
+        bytes: imageBytes,
+        announcementId: announcementId,
+        adminUid:
+            (existingData['createdBy'] as String?)?.trim().isNotEmpty == true
+            ? (existingData['createdBy'] as String).trim()
+            : 'admin',
+        fileName: imageFileName ?? 'announcement_image.jpg',
+        contentType: imageContentType ?? 'image/jpeg',
+      );
+    }
+
     return _announcementRef.doc(announcementId).set({
       'title': title.trim(),
       'message': message.trim(),
+      'imageUrl': nextImageUrl ?? '',
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
@@ -768,7 +851,10 @@ class AdminContentService {
     }, SetOptions(merge: true));
   }
 
-  static Future<void> deleteAnnouncement(String announcementId) {
+  static Future<void> deleteAnnouncement(String announcementId) async {
+    final snapshot = await _announcementRef.doc(announcementId).get();
+    final data = snapshot.data() ?? const <String, dynamic>{};
+    await _deleteAnnouncementImage((data['imageUrl'] as String?)?.trim());
     return _announcementRef.doc(announcementId).delete();
   }
 
