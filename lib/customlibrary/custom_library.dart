@@ -5,6 +5,7 @@ import 'package:camera/camera.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
+import 'package:kamai/services/video_caption_utils.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'video_gallery_screen.dart';
 
@@ -27,7 +28,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   bool _isUploading = false;
   double _uploadProgress = 0.0;
 
-  static const int _maxSeconds = 7;
+  static const int _maxSeconds = 10;
   int _secondsElapsed = 0;
   Timer? _recordingTimer;
 
@@ -119,9 +120,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
   }
 
   void _showSaveDialog(String path) {
-    final TextEditingController nameController = TextEditingController(
-      text: 'sign_${DateTime.now().millisecondsSinceEpoch}',
-    );
+    final TextEditingController nameController = TextEditingController();
 
     showDialog(
       context: context,
@@ -137,51 +136,58 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Give your sign a name:',
-              style: TextStyle(color: KawAIColors.ink),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: 'e.g. Hello, Thank You...',
-                hintStyle: const TextStyle(color: KawAIColors.mutedInk),
-                filled: true,
-                fillColor: Colors.white.withOpacity(0.86),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide(
-                    color: KawAIColors.deepTeal.withOpacity(0.12),
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide(
-                    color: KawAIColors.deepTeal.withOpacity(0.12),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(
-                    color: KawAIColors.gold,
-                    width: 2,
-                  ),
-                ),
-                prefixIcon: const Icon(
-                  Icons.edit_rounded,
-                  color: KawAIColors.deepTeal,
-                ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Write a caption for your sign:',
+                style: TextStyle(color: KawAIColors.ink),
               ),
-              maxLength: 40,
-              textCapitalization: TextCapitalization.words,
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                keyboardType: TextInputType.multiline,
+                decoration: InputDecoration(
+                  hintText: 'e.g. Hello there! :) Can you help me?',
+                  hintStyle: const TextStyle(color: KawAIColors.mutedInk),
+                  helperText:
+                      'Long captions, emoji, and special characters are supported.',
+                  filled: true,
+                  fillColor: Colors.white.withOpacity(0.86),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide(
+                      color: KawAIColors.deepTeal.withOpacity(0.12),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide(
+                      color: KawAIColors.deepTeal.withOpacity(0.12),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: const BorderSide(
+                      color: KawAIColors.gold,
+                      width: 2,
+                    ),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.edit_rounded,
+                    color: KawAIColors.deepTeal,
+                  ),
+                ),
+                maxLength: VideoCaptionUtils.maxCaptionLength,
+                minLines: 2,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -203,11 +209,11 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              final name = nameController.text.trim().isEmpty
-                  ? 'sign_${DateTime.now().millisecondsSinceEpoch}'
-                  : nameController.text.trim();
+              final caption = VideoCaptionUtils.sanitizeInput(
+                nameController.text,
+              );
               Navigator.pop(context);
-              _uploadToFirebase(path, name);
+              _uploadToFirebase(path, caption);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: KawAIColors.deepTeal,
@@ -217,10 +223,10 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           ),
         ],
       ),
-    );
+    ).then((_) => nameController.dispose());
   }
 
-  // Uploads the recorded video to Firebase Storage under Recorded/[uid]/[name].mp4
+  // Uploads the recorded video to Firebase Storage under Recorded/[uid]/.
   Future<void> _uploadToFirebase(String path, String videoName) async {
     setState(() {
       _isUploading = true;
@@ -245,10 +251,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         return;
       }
 
-      final safeName = videoName
-          .replaceAll(RegExp(r'[^\w\s-]'), '')
-          .replaceAll(' ', '_');
-      final fileName = '$safeName.mp4';
+      final fileName = VideoCaptionUtils.buildStorageFileName();
 
       final storageRef = FirebaseStorage.instance
           .ref()
@@ -261,6 +264,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         SettableMetadata(
           contentType: 'video/mp4',
           customMetadata: {
+            VideoCaptionUtils.captionMetadataKey: videoName,
             'resolutionPreset': _recordingResolution.name,
             'fps': '$_recordingFps',
             'videoBitrate': '$_recordingVideoBitrate',

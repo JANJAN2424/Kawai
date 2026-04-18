@@ -17,6 +17,7 @@ import 'package:kamai/screens/reels.dart';
 import 'package:kamai/screens/settings_page.dart';
 import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
+import 'package:kamai/widgets/announcement_message_view.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -159,28 +160,25 @@ class _HomeScreenState extends State<HomeScreen>
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (announcement.imageUrl != null) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.network(
-                      announcement.imageUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          const SizedBox.shrink(),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (announcement.imageUrl?.trim().isNotEmpty == true) ...[
+                    _HomeAnnouncementImage(
+                      imageUrl: announcement.imageUrl!.trim(),
                     ),
+                    const SizedBox(height: 12),
+                  ],
+                  AnnouncementMessageView(
+                    message: announcement.message,
+                    textStyle: const TextStyle(color: KawAIColors.ink),
                   ),
-                  const SizedBox(height: 12),
                 ],
-                Text(
-                  announcement.message,
-                  style: const TextStyle(color: KawAIColors.ink),
-                ),
-              ],
+              ),
             ),
           ),
           actions: [
@@ -596,6 +594,56 @@ class _HeaderSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _HomeAnnouncementImage extends StatelessWidget {
+  const _HomeAnnouncementImage({required this.imageUrl});
+
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        width: double.infinity,
+        height: 180,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: KawAIColors.mist),
+          child: Image.network(
+            imageUrl,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) {
+                return child;
+              }
+
+              return const Center(
+                child: CircularProgressIndicator(color: KawAIColors.deepTeal),
+              );
+            },
+            errorBuilder: (_, __, ___) =>
+                const _HomeAnnouncementImageFallback(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeAnnouncementImageFallback extends StatelessWidget {
+  const _HomeAnnouncementImageFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(
+        Icons.image_not_supported_outlined,
+        color: KawAIColors.mutedInk,
+        size: 34,
+      ),
     );
   }
 }
@@ -1092,7 +1140,7 @@ class _MiniCameraArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Align(
       alignment: Alignment.centerLeft,
-      child: Icon(Icons.camera_alt_rounded, size: 52, color: KawAIColors.gold),
+      child: Icon(Icons.quiz_rounded, size: 52, color: KawAIColors.gold),
     );
   }
 }

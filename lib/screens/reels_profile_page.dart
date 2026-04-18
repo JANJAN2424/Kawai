@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
 import 'package:kamai/services/reels_user_notification_service.dart';
+import 'package:kamai/services/video_caption_utils.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -1111,6 +1112,11 @@ class ReelsSocialService {
       final loaded = await Future.wait(
         visibleVideos.map((video) async {
           try {
+            final record =
+                moderationRecords[ReelsModerationService.reelDocId(
+                  profile.uid,
+                  video.name,
+                )];
             final values = await Future.wait([
               video.getDownloadURL(),
               video.getMetadata(),
@@ -1124,6 +1130,7 @@ class ReelsSocialService {
             final downloadUrl = values[0] as String;
             final metadata = values[1] as FullMetadata;
             final socialState = values[2] as ReelsSocialState;
+            final preferredCaption = record?.rawData['videoName'];
 
             return ReelsProfileVideo(
               uid: profile.uid,
@@ -1131,7 +1138,13 @@ class ReelsSocialService {
               username: profile.username,
               profileImageUrl: profile.profileImageUrl,
               fileName: video.name,
-              videoName: video.name.replaceAll('.mp4', '').replaceAll('_', ' '),
+              videoName: VideoCaptionUtils.resolveCaption(
+                fileName: video.name,
+                metadata: metadata,
+                preferredCaption: preferredCaption is String
+                    ? preferredCaption
+                    : null,
+              ),
               downloadUrl: downloadUrl,
               updatedAt: metadata.updated,
               likeCount: socialState.likeCount,

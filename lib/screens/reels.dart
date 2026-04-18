@@ -14,6 +14,7 @@ import 'package:kamai/screens/reels_notifications_page.dart';
 import 'package:kamai/screens/reels_profile_page.dart';
 import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
+import 'package:kamai/services/video_caption_utils.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
 // ─── Cache Manager ────────────────────────────────────────────────────────────
@@ -883,6 +884,11 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
           await Future.wait(
             visibleVideos.map((video) async {
               try {
+                final record =
+                    moderationRecords[ReelsModerationService.reelDocId(
+                      uid,
+                      video.name,
+                    )];
                 final results = await Future.wait([
                   video.getDownloadURL(),
                   video.getMetadata(),
@@ -895,6 +901,7 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
                 final url = results[0] as String;
                 final meta = results[1] as FullMetadata;
                 final socialState = results[2] as ReelsSocialState;
+                final preferredCaption = record?.rawData['videoName'];
                 items.add(
                   _ReelItem(
                     uid: uid,
@@ -903,9 +910,13 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
                     profileImageUrl: profile.profileImageUrl,
                     roleLabel: profile.roleLabel,
                     fileName: video.name,
-                    videoName: video.name
-                        .replaceAll('.mp4', '')
-                        .replaceAll('_', ' '),
+                    videoName: VideoCaptionUtils.resolveCaption(
+                      fileName: video.name,
+                      metadata: meta,
+                      preferredCaption: preferredCaption is String
+                          ? preferredCaption
+                          : null,
+                    ),
                     downloadUrl: url,
                     updatedAt: meta.updated,
                     likeCount: socialState.likeCount,
@@ -1857,7 +1868,13 @@ class _ReelCard extends StatefulWidget {
 }
 
 class _ReelCardState extends State<_ReelCard> {
+  static const int _captionPreviewThreshold = 48;
   bool _showHeart = false;
+
+  bool get _shouldShowFullCaptionButton {
+    final caption = widget.reel.videoName.trim();
+    return caption.length > _captionPreviewThreshold || caption.contains('\n');
+  }
 
   void _onDoubleTap() {
     if (!widget.reel.isLiked) {
@@ -1867,6 +1884,61 @@ class _ReelCardState extends State<_ReelCard> {
     Future.delayed(
       const Duration(milliseconds: 700),
       () => mounted ? setState(() => _showHeart = false) : null,
+    );
+  }
+
+  Future<void> _showFullCaptionSheet() async {
+    final theme = Theme.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        final maxHeight = MediaQuery.sizeOf(context).height * 0.6;
+        return SafeArea(
+          top: false,
+          child: Container(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            decoration: const BoxDecoration(
+              color: Color(0xFF102930),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.reel.username,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Full caption',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.white70,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SelectableText(
+                    widget.reel.videoName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -2026,6 +2098,31 @@ class _ReelCardState extends State<_ReelCard> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (_shouldShowFullCaptionButton) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _showFullCaptionSheet,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white.withOpacity(0.12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        side: BorderSide(color: Colors.white.withOpacity(0.14)),
+                      ),
+                    ),
+                    icon: const Icon(Icons.expand_more_rounded, size: 16),
+                    label: const Text(
+                      'More',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

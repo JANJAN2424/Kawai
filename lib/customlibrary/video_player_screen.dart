@@ -8,14 +8,17 @@ import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
+import 'package:kamai/services/video_caption_utils.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
+  final String fileName;
   final String videoUrl;
   final String videoName;
 
   const VideoPlayerScreen({
     super.key, // ✅ Fixed
+    required this.fileName,
     required this.videoUrl,
     required this.videoName,
   });
@@ -57,10 +60,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (!await cacheDir.exists()) {
       await cacheDir.create(recursive: true);
     }
-    final safeName = widget.videoName
-        .replaceAll(RegExp(r'[^\w\s-]'), '')
-        .replaceAll(' ', '_');
-    return File('${cacheDir.path}/$safeName.mp4');
+    final cacheFileName = VideoCaptionUtils.buildCacheFileName(widget.fileName);
+    return File('${cacheDir.path}/$cacheFileName');
   }
 
   Future<void> _loadVideo() async {
@@ -218,10 +219,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         throw Exception('Video file not found. Please retry.');
       }
 
-      final safeName = widget.videoName
-          .replaceAll(RegExp(r'[^\w\s-]'), '')
-          .replaceAll(' ', '_');
-      final fileName = '$safeName.mp4';
+      final fileName = widget.fileName;
 
       // Upload to Recorded/[uid]/[filename].mp4
       final storageRef = FirebaseStorage.instance
@@ -232,7 +230,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       final uploadTask = storageRef.putFile(
         cacheFile,
-        SettableMetadata(contentType: 'video/mp4'),
+        SettableMetadata(
+          contentType: 'video/mp4',
+          customMetadata: {
+            VideoCaptionUtils.captionMetadataKey: widget.videoName,
+          },
+        ),
       );
 
       uploadTask.snapshotEvents.listen((snapshot) {
@@ -322,6 +325,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             Text(
               widget.videoName,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
             if (_playingFromCache)

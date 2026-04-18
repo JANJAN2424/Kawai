@@ -9,6 +9,7 @@ import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/services/app_access_service.dart';
 import 'package:kamai/services/auth_session_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
+import 'package:kamai/widgets/announcement_message_view.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key, this.initialTabIndex = 0});
@@ -303,7 +304,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Admin Dashboard', overflow: TextOverflow.ellipsis),
+            const Text('Moderator Dashboard', overflow: TextOverflow.ellipsis),
             if (!compact) ...[
               const SizedBox(height: 4),
               Text(
@@ -392,7 +393,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         }
         if (snapshot.data?.isAdmin != true) {
           return const Scaffold(
-            body: Center(child: Text('Admin access only.')),
+            body: Center(child: Text('Moderator access only.')),
           );
         }
         return Scaffold(
@@ -582,7 +583,7 @@ class _HeroHighlights extends StatelessWidget {
       _HeroChipData(
         icon: Icons.notifications_active_rounded,
         title: 'Push ready',
-        subtitle: 'Notification taps can open the right admin tab.',
+        subtitle: 'Notification taps can open the right moderator tab.',
       ),
     ];
 
@@ -749,7 +750,8 @@ class _AnnouncementEditorDialogState extends State<_AnnouncementEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final hasCurrentNetworkImage =
-        widget.initialImageUrl?.trim().isNotEmpty == true && !_removeExistingImage;
+        widget.initialImageUrl?.trim().isNotEmpty == true &&
+        !_removeExistingImage;
 
     return AlertDialog(
       title: const Text('Edit announcement'),
@@ -801,7 +803,9 @@ class _AnnouncementEditorDialogState extends State<_AnnouncementEditorDialog> {
                 const SizedBox(height: 12),
                 _AnnouncementImagePreview(
                   memoryBytes: _selectedImage?.bytes,
-                  imageUrl: hasCurrentNetworkImage ? widget.initialImageUrl : null,
+                  imageUrl: hasCurrentNetworkImage
+                      ? widget.initialImageUrl
+                      : null,
                   fileName: _selectedImage?.fileName,
                 ),
               ],
@@ -1181,21 +1185,19 @@ class _ReviewTab extends StatelessWidget {
         return ListView.separated(
           itemCount: items.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final reporterDisplayName =
-                      item.metadata['reporterDisplayName']?.toString().trim() ??
-                      '';
-                  final reporterUsername =
-                      item.metadata['reporterUsername']?.toString().trim() ??
-                      '';
-                  final reporterEmail =
-                      item.metadata['reporterEmail']?.toString().trim() ?? '';
-                  final reportReason =
-                      item.metadata['reportReason']?.toString().trim() ?? '';
-                  return _Shell(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final reporterDisplayName =
+                item.metadata['reporterDisplayName']?.toString().trim() ?? '';
+            final reporterUsername =
+                item.metadata['reporterUsername']?.toString().trim() ?? '';
+            final reporterEmail =
+                item.metadata['reporterEmail']?.toString().trim() ?? '';
+            final reportReason =
+                item.metadata['reportReason']?.toString().trim() ?? '';
+            return _Shell(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
                     spacing: 8,
@@ -1542,6 +1544,13 @@ class _AnnouncementTab extends StatelessWidget {
                 'Each user sees the latest active announcement once on their dashboard.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
+              const SizedBox(height: 4),
+              Text(
+                'Links like https://example.com will appear as openable and copyable links.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: KawAIColors.mutedInk),
+              ),
               const SizedBox(height: 14),
               TextField(
                 controller: titleController,
@@ -1649,7 +1658,7 @@ class _AnnouncementTab extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 8),
-                                Text(item.message),
+                                AnnouncementMessageView(message: item.message),
                                 if (item.imageUrl != null) ...[
                                   const SizedBox(height: 12),
                                   _AnnouncementImagePreview(
@@ -1773,9 +1782,9 @@ class _AnnouncementImagePreview extends StatelessWidget {
             fileName!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: KawAIColors.mutedInk,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: KawAIColors.mutedInk),
           ),
         ],
       ],

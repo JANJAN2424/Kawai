@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:kamai/services/reels_moderation_service.dart';
+import 'package:kamai/services/video_caption_utils.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'video_player_screen.dart';
 
@@ -53,7 +54,10 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
         final meta = await item.getMetadata();
         items.add(
           _VideoItem(
-            name: item.name.replaceAll('.mp4', '').replaceAll('_', ' '),
+            name: VideoCaptionUtils.resolveCaption(
+              fileName: item.name,
+              metadata: meta,
+            ),
             fileName: item.name,
             downloadUrl: url,
             size: meta.size ?? 0,
@@ -316,6 +320,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => VideoPlayerScreen(
+                                  fileName: video.fileName,
                                   videoUrl: video.downloadUrl,
                                   videoName: video.name,
                                 ),
@@ -413,7 +418,7 @@ class _VideoCard extends StatelessWidget {
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
-                      maxLines: 2,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
