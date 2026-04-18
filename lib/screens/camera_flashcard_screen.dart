@@ -2518,7 +2518,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Listen to the countdown',
+            'Countdown',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 16,
