@@ -25,11 +25,7 @@ class AppInformationPage extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    _brandSurfaceAlt,
-                    Colors.white,
-                    _brandSurface,
-                  ],
+                  colors: [_brandSurfaceAlt, Colors.white, _brandSurface],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -182,7 +178,11 @@ class AppInformationPage extends StatelessWidget {
                               ),
                               _BulletPoint(
                                 text:
-                                    'Use AI Kam, Camera Practice, Letters, and Numbers to learn and practice.',
+                                    'Use AI Kam and Flashcards Quiz for camera-based sign practice.',
+                              ),
+                              _BulletPoint(
+                                text:
+                                    'Browse Months, Days, Letters, Numbers, Colors, and WH Questions for guided lessons.',
                               ),
                               _BulletPoint(
                                 text:
@@ -286,7 +286,7 @@ class _InfoHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'KawAI combines AI-assisted sign recognition, guided lessons, quiz practice, and reels to support sign language learning and accessibility.',
+                  'KawAI combines AI-assisted sign recognition, guided lessons for months, days, letters, numbers, colors, and WH questions, quiz practice, and reels to support sign language learning and accessibility.',
                   style: AppInformationPage._bodyStyle,
                 ),
               ],

@@ -72,7 +72,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   List<ChatMessage> _buildWelcomeMessages() {
     return [
       ChatMessage.assistant(
-        'Hi, I\'m the KawAI assistant. Ask me about app features, workflows, the Deaf community, accessibility, lessons, reels, or the developer team.',
+        'Hi, I\'m the KawAI assistant. Ask me about app features, workflows, months, days, WH questions, the Deaf community, accessibility, reels, or the developer team.',
         includeInHistory: false,
       ),
     ];
@@ -997,9 +997,7 @@ class _TypingDotsState extends State<_TypingDots>
               height: 8,
               margin: EdgeInsets.only(right: index == 2 ? 0 : 6),
               decoration: BoxDecoration(
-                color: KawAIColors.gold.withOpacity(
-                  opacity.clamp(0.0, 1.0),
-                ),
+                color: KawAIColors.gold.withOpacity(opacity.clamp(0.0, 1.0)),
                 shape: BoxShape.circle,
               ),
             );
@@ -1054,7 +1052,9 @@ class _ChatComposer extends StatelessWidget {
               decoration: BoxDecoration(
                 color: KawAIColors.mist,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: KawAIColors.softGold.withOpacity(0.6)),
+                border: Border.all(
+                  color: KawAIColors.softGold.withOpacity(0.6),
+                ),
               ),
               child: TextField(
                 controller: controller,

@@ -55,7 +55,6 @@ class AppKnowledgeBase {
   ];
 
   static const List<DeveloperProfile> developers = [
-   
     DeveloperProfile(
       name: 'Abigail E. Salimpuran',
       email: 'aesalimpuran@nemsu.edu.ph',
@@ -65,13 +64,22 @@ class AppKnowledgeBase {
     DeveloperProfile(
       name: 'Edgardo S. Patrimonio Jr',
       email: 'espatrimoniojr@nemsu.edu.ph',
-      roles: ['Lead Mobile Application Developer', 'Model Training Specialist', 'Assistant UI/UX Designer','Innovation Manager'],
+      roles: [
+        'Lead Mobile Application Developer',
+        'Model Training Specialist',
+        'Assistant UI/UX Designer',
+        'Innovation Manager',
+      ],
       imagePath: 'assets/profiles/Edgardo S. Patrimonio Jr.jpg',
     ),
     DeveloperProfile(
       name: 'Jason E. Diaz',
       email: 'jediaz@nemsu.edu.ph',
-      roles: ['Mobile Application Developer', 'Documentation Assistant', 'Assistant UI/UX Designer'],
+      roles: [
+        'Mobile Application Developer',
+        'Documentation Assistant',
+        'Assistant UI/UX Designer',
+      ],
       imagePath: 'assets/profiles/Jason E. Diaz.jpg',
     ),
     DeveloperProfile(
@@ -80,7 +88,7 @@ class AppKnowledgeBase {
       roles: ['Model Training Specialist'],
       imagePath: 'assets/profiles/Reymond Roger A. Bagnol.jpg',
     ),
-     DeveloperProfile(
+    DeveloperProfile(
       name: 'Justin Montenegro',
       email: 'jmontenegro@nemsu.edu.ph',
       roles: [
@@ -96,7 +104,7 @@ class AppKnowledgeBase {
     AppFeatureInfo(
       title: 'Home Dashboard',
       summary:
-          'The dashboard is the main starting point after sign-in. It surfaces AI Kam, KawAI Reels, Camera Practice, Numbers, and Letters.',
+          'The dashboard is the main starting point after sign-in. It surfaces AI Kam, KawAI Reels, Flashcards Quiz, Months, Days, Numbers Hub, Letters Lab, Colors Corner, WH Questions, and System Info.',
       workflow: [
         'Open the app and sign in to reach the dashboard.',
         'Tap one of the main cards to launch a feature.',
@@ -114,13 +122,33 @@ class AppKnowledgeBase {
       ],
     ),
     AppFeatureInfo(
-      title: 'Camera Practice',
+      title: 'Flashcards Quiz / Camera Practice',
       summary:
-          'Camera Practice is a quiz-based sign language exercise flow. Users can choose difficulty, answer sign questions with the camera, and review session results.',
+          'Flashcards Quiz is the camera-based sign language practice flow. Users can choose difficulty, answer sign questions with the camera, and review session results.',
       workflow: [
-        'From Learn how to sign, tap Camera Practice.',
+        'From the dashboard, tap Flashcards Quiz.',
         'Choose a difficulty: Easy, Medium, or Hard.',
         'Complete the quiz and review the Quiz Summary screen.',
+      ],
+    ),
+    AppFeatureInfo(
+      title: 'Months Lessons',
+      summary:
+          'Months provides guided sign lessons for January through December with swipe navigation and previous or next controls.',
+      workflow: [
+        'From the dashboard, tap Months.',
+        'Select a month to open its lesson.',
+        'Swipe or use Previous and Next to review all month signs.',
+      ],
+    ),
+    AppFeatureInfo(
+      title: 'Days Lessons',
+      summary:
+          'Days provides guided sign lessons for the days of the week with swipe navigation and previous or next controls.',
+      workflow: [
+        'From the dashboard, tap Days.',
+        'Select a day to open its lesson.',
+        'Swipe or use Previous and Next to review all day signs.',
       ],
     ),
     AppFeatureInfo(
@@ -128,7 +156,7 @@ class AppKnowledgeBase {
       summary:
           'Numbers provides guided sign learning content with animated number GIFs and next or previous navigation.',
       workflow: [
-        'From Learn how to sign, tap Numbers.',
+        'From the dashboard, tap Numbers Hub.',
         'Browse the number signs one by one.',
         'Use the navigation controls to move between lessons.',
       ],
@@ -138,9 +166,29 @@ class AppKnowledgeBase {
       summary:
           'Letters provides guided alphabet sign lessons with animated GIFs and sequential navigation.',
       workflow: [
-        'From Learn how to sign, tap Letters.',
+        'From the dashboard, tap Letters Lab.',
         'Study the current sign animation.',
         'Use Previous and Next to move through the alphabet lessons.',
+      ],
+    ),
+    AppFeatureInfo(
+      title: 'Colors Lessons',
+      summary:
+          'Colors provides guided sign lessons for color words with visual lesson cards and previous or next navigation.',
+      workflow: [
+        'From the dashboard, tap Colors Corner.',
+        'Study the current color sign.',
+        'Use the lesson controls to move between color signs.',
+      ],
+    ),
+    AppFeatureInfo(
+      title: 'WH Questions',
+      summary:
+          'WH Questions provides guided lessons for common question words such as How, What, When, Where, Which, Who, and Why.',
+      workflow: [
+        'From the dashboard, tap WH Questions.',
+        'Choose a question word to open its lesson.',
+        'Swipe or use Previous and Next to review the WH word signs.',
       ],
     ),
     AppFeatureInfo(
@@ -179,7 +227,12 @@ class AppKnowledgeBase {
     AppFaqItem(
       question: 'How do I practice sign language in the app?',
       answer:
-          'Use Camera Practice for quiz-based sessions, or browse the Letters and Numbers lesson screens for animated examples.',
+          'Use Flashcards Quiz for camera-based practice sessions, or browse the Months, Days, Letters, Numbers, Colors, and WH Questions lesson screens for guided examples.',
+    ),
+    AppFaqItem(
+      question: 'What lesson topics are available in KawAI?',
+      answer:
+          'KawAI currently includes guided lessons for months, days, numbers, letters, colors, and WH questions, plus Flashcards Quiz for camera-based practice.',
     ),
     AppFaqItem(
       question: 'How do I get information about the developers?',
@@ -215,7 +268,9 @@ class AppKnowledgeBase {
 
   static const List<String> starterPrompts = [
     'How do I use AI Kam?',
-    'What can I do in Camera Practice?',
+    'How do I use Flashcards Quiz?',
+    'Where can I learn months and days?',
+    'Where can I study WH questions?',
     'Who developed KawAI?',
     'How do I send feedback?',
     'How can KawAI help the Deaf community?',
@@ -232,6 +287,9 @@ class AppKnowledgeBase {
       ..writeln('Accessibility Importance: $accessibilityImportance')
       ..writeln(
         'General Workflow: Users review the user agreement, sign in, land on the home dashboard, choose a feature, and use settings for account and support tasks.',
+      )
+      ..writeln(
+        'Feature Alias Note: The dashboard card labeled Flashcards Quiz opens the camera-based practice flow also described as Camera Practice.',
       )
       ..writeln(
         'User Agreement Note: The app asks users to use it responsibly and states that it supports learning and communication but does not replace professional advice.',
@@ -276,7 +334,7 @@ class AppKnowledgeBase {
   static String buildSystemInstruction() {
     return '''
 You are KawAI Assistant, the in-app chatbot for KawAI.
-Answer questions about the app's features, workflows, developer team, the Deaf community, accessibility, and how the app can help.
+Answer questions about the app's features, workflows, lesson topics such as months, days, colors, and WH questions, the developer team, the Deaf community, accessibility, and how the app can help.
 Base your answers on the knowledge below and the current conversation.
 Be concise, practical, and friendly.
 If the user asks for steps, give clear step-by-step guidance.
