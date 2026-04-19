@@ -34,8 +34,7 @@ Color _leaderboardRankColor(int rank) {
 
 enum _FlashcardCategory { letter, number, wordPhrase }
 
-const String _supplementalCategoryLabel =
-    'Colors, Days, Months & WH Questions';
+const String _supplementalCategoryLabel = 'Colors, Days, Months & WH Questions';
 
 class _FlashcardAssetItem {
   final String id;
@@ -559,9 +558,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   late final String _sessionUserId;
   late final String _quizSessionId;
   late final Stream<QuerySnapshot<Map<String, dynamic>>>
-      _lobbyLeaderboardStream;
-  late final Stream<QuerySnapshot<Map<String, dynamic>>>
-      _recentSessionStream;
+  _lobbyLeaderboardStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _recentSessionStream;
   late final AudioPlayer _countdownPlayer;
   late final AudioPlayer _feedbackPlayer;
   Timer? _countdownTimer;
@@ -569,8 +567,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   int _countdownSecondsRemaining = 0;
   bool _isCountdownVisible = false;
   int _sessionTimeSpentMilliseconds = 0;
-  static const String _countdownAudioAsset =
-      'sounds/countdown_5_seconds.mp3';
+  static const String _countdownAudioAsset = 'sounds/countdown_5_seconds.mp3';
   static const String _correctAudioAsset = 'sounds/correct.mp3';
   static const String _wrongAudioAsset = 'sounds/wrong.mp3';
   static const int _countdownDurationSeconds = 5;
@@ -581,6 +578,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   static const int _lobbyLeaderboardQueryLimit = 50;
   static const int _recentSessionsVisibleItems = 3;
   static const int _topScoresVisibleItems = 5;
+  static const Duration _firestoreWriteTimeout = Duration(seconds: 2);
 
   @override
   void initState() {
@@ -607,7 +605,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         .collection('quiz_sessions')
         .where(
           'completedAt',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(_recentSessionsCutoffDate()),
+          isGreaterThanOrEqualTo: Timestamp.fromDate(
+            _recentSessionsCutoffDate(),
+          ),
         )
         .orderBy('completedAt', descending: true)
         .limit(_recentSessionQueryLimit)
@@ -742,11 +742,13 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       final totalQuestions =
           (data['totalQuestions'] as num?)?.toInt() ?? attemptCount;
       final displayName =
-          (data['displayName'] as String?)?.trim() ?? _currentPlayerDisplayName();
+          (data['displayName'] as String?)?.trim() ??
+          _currentPlayerDisplayName();
       final difficulty = (data['difficulty'] as String?)?.trim() ?? 'medium';
       final averageResponseSeconds =
           (data['averageResponseSeconds'] as num?)?.toDouble() ?? 0.0;
-      final completedAt = _parseLeaderboardTimestamp(
+      final completedAt =
+          _parseLeaderboardTimestamp(
             data['completedAt'] ?? data['updatedAt'],
           ) ??
           DateTime.now();
@@ -768,7 +770,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       );
     }
 
-    entries.sort((left, right) => right.completedAt.compareTo(left.completedAt));
+    entries.sort(
+      (left, right) => right.completedAt.compareTo(left.completedAt),
+    );
     return entries;
   }
 
@@ -792,11 +796,14 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             'correctCount': _correctCount,
             'attemptCount': _totalAttempts,
             'totalQuestions': _quizzes.length,
-            'accuracy': _totalAttempts == 0 ? 0.0 : _correctCount / _totalAttempts,
+            'accuracy': _totalAttempts == 0
+                ? 0.0
+                : _correctCount / _totalAttempts,
             'averageResponseSeconds': averageResponseSeconds,
             'completedAt': completedAt,
             'updatedAt': completedAt,
-          }, SetOptions(merge: true));
+          }, SetOptions(merge: true))
+          .timeout(_firestoreWriteTimeout);
     } catch (e) {
       debugPrint('Error saving session history record: $e');
     }
@@ -1033,7 +1040,6 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     );
   }
 
-
   Widget _buildLobbyTipRow(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1090,10 +1096,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            _brandPrimary.withOpacity(0.96),
-            _brandSecondary,
-          ],
+          colors: [_brandPrimary.withOpacity(0.96), _brandSecondary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -1130,9 +1133,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
-              _badgeWidget('Live Scores', _brandAccentSoft),
-            ],
+            children: [_badgeWidget('Live Scores', _brandAccentSoft)],
           ),
         ],
       ),
@@ -1143,7 +1144,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _lobbyLeaderboardStream,
       builder: (context, snapshot) {
-        final isLoading = snapshot.connectionState == ConnectionState.waiting &&
+        final isLoading =
+            snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData;
         final leaderboardEntries = snapshot.hasData
             ? _buildLobbyLeaderboardEntries(snapshot.data!.docs)
@@ -1225,11 +1227,16 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   decoration: BoxDecoration(
                     color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
+                    border: Border.all(
+                      color: _brandAccentSoft.withOpacity(0.6),
+                    ),
                   ),
                   child: Text(
                     'The leaderboard could not be loaded right now.',
-                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _brandTextMuted,
+                    ),
                   ),
                 )
               else if (leaderboardEntries.isEmpty)
@@ -1239,13 +1246,18 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   decoration: BoxDecoration(
                     color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
+                    border: Border.all(
+                      color: _brandAccentSoft.withOpacity(0.6),
+                    ),
                   ),
                   child: Text(
                     isLoading
                         ? 'Loading leaderboard...'
                         : 'No leaderboard data yet. Start a quiz to create the first score.',
-                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _brandTextMuted,
+                    ),
                   ),
                 )
               else
@@ -1329,11 +1341,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     color: color.withOpacity(0.14),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    Icons.history_rounded,
-                    size: 20,
-                    color: color,
-                  ),
+                  child: Icon(Icons.history_rounded, size: 20, color: color),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1423,9 +1431,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             Row(
               children: [
                 Text(
-                  isPerfect
-                      ? 'Perfect run'
-                      : '${entry.missedCount} missed',
+                  isPerfect ? 'Perfect run' : '${entry.missedCount} missed',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1449,7 +1455,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _recentSessionStream,
       builder: (context, snapshot) {
-        final isLoading = snapshot.connectionState == ConnectionState.waiting &&
+        final isLoading =
+            snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData;
         final recentSessions = snapshot.hasData
             ? _buildRecentSessionEntries(snapshot.data!.docs)
@@ -1531,11 +1538,16 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   decoration: BoxDecoration(
                     color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
+                    border: Border.all(
+                      color: _brandAccentSoft.withOpacity(0.6),
+                    ),
                   ),
                   child: Text(
                     'Your quiz history could not be loaded right now.',
-                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _brandTextMuted,
+                    ),
                   ),
                 )
               else if (recentSessions.isEmpty)
@@ -1545,13 +1557,18 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   decoration: BoxDecoration(
                     color: _brandSurfaceAlt,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _brandAccentSoft.withOpacity(0.6)),
+                    border: Border.all(
+                      color: _brandAccentSoft.withOpacity(0.6),
+                    ),
                   ),
                   child: Text(
                     isLoading
                         ? 'Loading recent sessions...'
                         : 'Finish a quiz to see your progress from the last $_recentSessionRetentionDays days.',
-                    style: const TextStyle(fontSize: 13, color: _brandTextMuted),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _brandTextMuted,
+                    ),
                   ),
                 )
               else
@@ -1597,6 +1614,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
           fontWeight: FontWeight.w700,
         ),
         backgroundColor: _brandPrimary,
+        foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: Container(
@@ -1724,9 +1742,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
 
     try {
       await _countdownPlayer.stop();
-      await _countdownPlayer.play(
-        AssetSource(_countdownAudioAsset),
-      );
+      await _countdownPlayer.play(AssetSource(_countdownAudioAsset));
     } catch (e) {
       debugPrint('Error playing countdown audio: $e');
     }
@@ -1892,17 +1908,18 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   }
 
   List<_FlashcardAssetItem> _buildSupplementalItems({int? count}) {
-    final shuffled = _supplementalSignSpecs
-        .map(
-          (spec) => _FlashcardAssetItem(
-            id: spec.id,
-            answer: spec.answer,
-            assetPath: spec.assetPath,
-            category: _FlashcardCategory.wordPhrase,
-          ),
-        )
-        .toList()
-      ..shuffle(_random);
+    final shuffled =
+        _supplementalSignSpecs
+            .map(
+              (spec) => _FlashcardAssetItem(
+                id: spec.id,
+                answer: spec.answer,
+                assetPath: spec.assetPath,
+                category: _FlashcardCategory.wordPhrase,
+              ),
+            )
+            .toList()
+          ..shuffle(_random);
 
     if (count == null || count <= 0 || count >= shuffled.length) {
       return shuffled;
@@ -2011,8 +2028,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   Future<void> _openSessionSummaryScreen() async {
     if (!mounted) return;
 
-    await _saveSessionHistoryRecord();
-    if (!mounted) return;
+    unawaited(_saveSessionHistoryRecord());
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
@@ -2103,21 +2119,23 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       final userDoc = FirebaseFirestore.instance
           .collection('users')
           .doc(currentUser.uid);
-      final snapshot = await userDoc.get();
+      final snapshot = await userDoc.get().timeout(_firestoreWriteTimeout);
       final data = snapshot.data();
       final displayName = _resolveUserDisplayName(data, currentUser.uid);
 
-      await userDoc.set({
-        'userId': currentUser.uid,
-        'displayName': displayName,
-        'email': currentUser.email ?? data?['email'] ?? '',
-        'photoURL': currentUser.photoURL ?? data?['photoURL'] ?? '',
-        'quizCorrectCount': FieldValue.increment(isCorrect ? 1 : 0),
-        'quizAttemptCount': FieldValue.increment(1),
-        'totalScore': FieldValue.increment(isCorrect ? 1 : 0),
-        'quizLastPlayedAt': now,
-        'updatedAt': now,
-      }, SetOptions(merge: true));
+      await userDoc
+          .set({
+            'userId': currentUser.uid,
+            'displayName': displayName,
+            'email': currentUser.email ?? data?['email'] ?? '',
+            'photoURL': currentUser.photoURL ?? data?['photoURL'] ?? '',
+            'quizCorrectCount': FieldValue.increment(isCorrect ? 1 : 0),
+            'quizAttemptCount': FieldValue.increment(1),
+            'totalScore': FieldValue.increment(isCorrect ? 1 : 0),
+            'quizLastPlayedAt': now,
+            'updatedAt': now,
+          }, SetOptions(merge: true))
+          .timeout(_firestoreWriteTimeout);
     } catch (e) {
       debugPrint('Error updating leaderboard stats: $e');
     }
@@ -2165,7 +2183,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
             ...result.toMap(),
             'displayName': displayName,
             'quizSessionId': _quizSessionId,
-          });
+          })
+          .timeout(_firestoreWriteTimeout);
 
       await _updateLeaderboardStats(isCorrect);
 
@@ -2218,6 +2237,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         appBar: AppBar(
           title: const Text('Loading Quizzes...'),
           backgroundColor: _brandPrimary,
+          foregroundColor: Colors.white,
         ),
         backgroundColor: _brandSurfaceAlt,
         body: const Center(
@@ -2233,6 +2253,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         appBar: AppBar(
           title: const Text('No Quizzes Available'),
           backgroundColor: _brandPrimary,
+          foregroundColor: Colors.white,
         ),
         backgroundColor: _brandSurfaceAlt,
         body: const Center(
@@ -2279,6 +2300,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         appBar: AppBar(
           title: const Text('Sign Language Quiz'),
           backgroundColor: _brandPrimary,
+          foregroundColor: Colors.white,
           elevation: 0,
         ),
         body: SingleChildScrollView(
@@ -2296,7 +2318,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   decoration: BoxDecoration(
                     color: _brandSurfaceMuted.withOpacity(0.55),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _brandAccentSoft.withOpacity(0.9)),
+                    border: Border.all(
+                      color: _brandAccentSoft.withOpacity(0.9),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -2377,12 +2401,10 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                 // Multiple Choice Options
                 Text(
                   'Choose the correct answer',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: _brandText,
-                      ),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: _brandText,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 ...List.generate(
@@ -2403,7 +2425,9 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _skipQuestion,
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: _brandPrimary.withOpacity(0.22)),
+                        side: BorderSide(
+                          color: _brandPrimary.withOpacity(0.22),
+                        ),
                         foregroundColor: _brandPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
@@ -2705,7 +2729,11 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
                   ),
                 ),
                 if (showResult && isCorrect)
-                  const Icon(Icons.check_circle, color: _brandSuccess, size: 24),
+                  const Icon(
+                    Icons.check_circle,
+                    color: _brandSuccess,
+                    size: 24,
+                  ),
                 if (showResult && isSelected && !isCorrect)
                   const Icon(Icons.cancel, color: Colors.red, size: 24),
               ],
@@ -2742,31 +2770,29 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
       context: context,
       barrierDismissible: true,
       builder: (ctx) => AlertDialog(
-          backgroundColor: _brandSurface,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: const Text(
-            'Choose Difficulty',
-            style: TextStyle(color: _brandText),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Pick a level to start the quiz.',
-                style: const TextStyle(fontSize: 13, color: _brandTextMuted),
-              ),
-              const SizedBox(height: 16),
-              _difficultyButton('Easy', 'easy', ctx),
-              const SizedBox(height: 10),
-              _difficultyButton('Medium', 'medium', ctx),
-              const SizedBox(height: 10),
-              _difficultyButton('Hard', 'hard', ctx),
-            ],
-          ),
+        backgroundColor: _brandSurface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Choose Difficulty',
+          style: TextStyle(color: _brandText),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Pick a level to start the quiz.',
+              style: const TextStyle(fontSize: 13, color: _brandTextMuted),
+            ),
+            const SizedBox(height: 16),
+            _difficultyButton('Easy', 'easy', ctx),
+            const SizedBox(height: 10),
+            _difficultyButton('Medium', 'medium', ctx),
+            const SizedBox(height: 10),
+            _difficultyButton('Hard', 'hard', ctx),
+          ],
+        ),
       ),
     );
   }
@@ -2782,9 +2808,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         _initializeApp();
       },
       style: ElevatedButton.styleFrom(
-        backgroundColor: isSelected
-            ? _brandPrimary
-            : _brandSurfaceAlt,
+        backgroundColor: isSelected ? _brandPrimary : _brandSurfaceAlt,
         foregroundColor: isSelected ? Colors.white : _brandText,
         elevation: isSelected ? 3 : 0,
         minimumSize: const Size.fromHeight(48),
@@ -2998,7 +3022,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
   _ProgressPreviewData _buildProgressPreviewData(
     Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
   ) {
-    final relevantDocs = docs.where((doc) => _isRelevantResult(doc.data())).toList();
+    final relevantDocs = docs
+        .where((doc) => _isRelevantResult(doc.data()))
+        .toList();
 
     if (relevantDocs.isEmpty) {
       final overallAccuracy = widget.totalAttempts == 0
@@ -3091,46 +3117,47 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
       correctCount: wordPhrases.correctCount,
     );
 
-    final measuredAreas = [letterStats, numberStats, wordPhraseStats]
-        .where((area) => area.attempts > 0)
-        .toList();
+    final measuredAreas = [
+      letterStats,
+      numberStats,
+      wordPhraseStats,
+    ].where((area) => area.attempts > 0).toList();
 
     final strongestArea = measuredAreas.isEmpty
         ? letterStats
         : measuredAreas.reduce(
-            (left, right) =>
-                left.accuracy >= right.accuracy ? left : right,
+            (left, right) => left.accuracy >= right.accuracy ? left : right,
           );
     final weakestArea = measuredAreas.isEmpty
         ? letterStats
         : measuredAreas.reduce(
-            (left, right) =>
-                left.accuracy <= right.accuracy ? left : right,
+            (left, right) => left.accuracy <= right.accuracy ? left : right,
           );
 
-    final weakItems = itemStats.entries
-        .map(
-          (entry) => _ProgressFocusItem(
-            label: entry.key,
-            attempts: entry.value.attemptCount,
-            correctCount: entry.value.correctCount,
-          ),
-        )
-        .where((item) => item.missedCount > 0)
-        .toList()
-      ..sort((left, right) {
-        final missedCompare = right.missedCount.compareTo(left.missedCount);
-        if (missedCompare != 0) {
-          return missedCompare;
-        }
+    final weakItems =
+        itemStats.entries
+            .map(
+              (entry) => _ProgressFocusItem(
+                label: entry.key,
+                attempts: entry.value.attemptCount,
+                correctCount: entry.value.correctCount,
+              ),
+            )
+            .where((item) => item.missedCount > 0)
+            .toList()
+          ..sort((left, right) {
+            final missedCompare = right.missedCount.compareTo(left.missedCount);
+            if (missedCompare != 0) {
+              return missedCompare;
+            }
 
-        final accuracyCompare = left.accuracy.compareTo(right.accuracy);
-        if (accuracyCompare != 0) {
-          return accuracyCompare;
-        }
+            final accuracyCompare = left.accuracy.compareTo(right.accuracy);
+            if (accuracyCompare != 0) {
+              return accuracyCompare;
+            }
 
-        return right.attempts.compareTo(left.attempts);
-      });
+            return right.attempts.compareTo(left.attempts);
+          });
 
     final recommendations = <String>{
       if (weakestArea.attempts > 0)
@@ -3481,9 +3508,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      _brandPrimary,
-                    ),
+                    valueColor: AlwaysStoppedAnimation<Color>(_brandPrimary),
                   ),
                 ),
             ],
@@ -3500,9 +3525,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
               value: data.accuracy.clamp(0.0, 1.0),
               minHeight: 10,
               backgroundColor: _brandSurfaceMuted.withOpacity(0.85),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                _brandPrimary,
-              ),
+              valueColor: const AlwaysStoppedAnimation<Color>(_brandPrimary),
             ),
           ),
           const SizedBox(height: 10),
@@ -3534,8 +3557,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
               final tileWidth = constraints.maxWidth >= 720
                   ? (constraints.maxWidth - (spacing * 2)) / 3
                   : constraints.maxWidth >= 500
-                      ? (constraints.maxWidth - spacing) / 2
-                      : constraints.maxWidth;
+                  ? (constraints.maxWidth - spacing) / 2
+                  : constraints.maxWidth;
 
               return Wrap(
                 spacing: spacing,
@@ -3697,9 +3720,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            hasData
-                ? '${(accuracy * 100).toStringAsFixed(0)}%'
-                : 'No data',
+            hasData ? '${(accuracy * 100).toStringAsFixed(0)}%' : 'No data',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -3796,10 +3817,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
 
           return FadeTransition(
             opacity: curvedAnimation,
-            child: SlideTransition(
-              position: slideAnimation,
-              child: child,
-            ),
+            child: SlideTransition(position: slideAnimation, child: child),
           );
         },
       ),
@@ -3818,15 +3836,13 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
         : (widget.totalAttempts / widget.totalQuestions)
               .clamp(0.0, 1.0)
               .toDouble();
-    final missedCount = math.max(
-      widget.totalAttempts - widget.correctCount,
-      0,
-    );
+    final missedCount = math.max(widget.totalAttempts - widget.correctCount, 0);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quiz Summary'),
         backgroundColor: _brandPrimary,
+        foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: Container(
@@ -3928,8 +3944,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                     );
                     return _buildProgressPreviewCard(
                       preview,
-                      isLoading: snapshot.connectionState ==
-                              ConnectionState.waiting &&
+                      isLoading:
+                          snapshot.connectionState == ConnectionState.waiting &&
                           !snapshot.hasData,
                     );
                   },
@@ -3940,7 +3956,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                   decoration: BoxDecoration(
                     color: _brandSurface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
+                    border: Border.all(
+                      color: _brandAccentSoft.withOpacity(0.7),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.04),
@@ -3999,13 +4017,11 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                 StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                   stream: _leaderboardStream,
                   builder: (context, snapshot) {
-                    final isLoading = snapshot.connectionState ==
-                            ConnectionState.waiting &&
+                    final isLoading =
+                        snapshot.connectionState == ConnectionState.waiting &&
                         !snapshot.hasData;
                     final leaderboardEntries = snapshot.hasData
-                        ? _buildLeaderboardEntriesFromDocs(
-                            snapshot.data!.docs,
-                          )
+                        ? _buildLeaderboardEntriesFromDocs(snapshot.data!.docs)
                         : const <_LeaderboardEntry>[];
 
                     return Container(
@@ -4013,7 +4029,9 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                       decoration: BoxDecoration(
                         color: _brandSurface,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: _brandAccentSoft.withOpacity(0.7)),
+                        border: Border.all(
+                          color: _brandAccentSoft.withOpacity(0.7),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.04),
@@ -4027,10 +4045,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                         children: [
                           Row(
                             children: [
-                              Icon(
-                                Icons.emoji_events,
-                                color: _brandAccent,
-                              ),
+                              Icon(Icons.emoji_events, color: _brandAccent),
                               const SizedBox(width: 8),
                               const Text(
                                 'Live Leaderboard',
@@ -4111,7 +4126,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
                                   _buildLeaderboardTile(
                                     rank: entry.key + 1,
                                     entry: entry.value,
-                                    isLast: entry.key ==
+                                    isLast:
+                                        entry.key ==
                                         leaderboardEntries.length - 1,
                                   ),
                               ],

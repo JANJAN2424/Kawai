@@ -9,6 +9,8 @@ import 'package:kamai/services/video_caption_utils.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'video_gallery_screen.dart';
 
+enum _SaveSignDialogAction { discard, save }
+
 class CustomLibraryScreen extends StatefulWidget {
   const CustomLibraryScreen({super.key});
 
@@ -75,6 +77,18 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
     super.dispose();
   }
 
+  Future<void> _waitForUiToSettle() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      });
+    });
+    return completer.future;
+  }
+
   Future<void> _startRecording() async {
     if (_controller == null ||
         !_controller!.value.isInitialized ||
@@ -116,16 +130,17 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
       _secondsElapsed = 0;
     });
 
-    _showSaveDialog(file.path);
+    await _showSaveDialog(file.path);
   }
 
-  void _showSaveDialog(String path) {
+  Future<void> _showSaveDialog(String path) async {
     final TextEditingController nameController = TextEditingController();
+    String submittedCaption = '';
 
-    showDialog(
+    final action = await showDialog<_SaveSignDialogAction>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: KawAIColors.cream,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -191,29 +206,23 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             style: TextButton.styleFrom(foregroundColor: KawAIColors.deepTeal),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () async {
-              await File(path).delete();
-              // ignore: use_build_context_synchronously
-              if (context.mounted) {
-                // ignore: use_build_context_synchronously
-                Navigator.pop(context);
-              }
-            },
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(_SaveSignDialogAction.discard),
             style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
             child: const Text('Discard'),
           ),
           ElevatedButton(
             onPressed: () {
-              final caption = VideoCaptionUtils.sanitizeInput(
+              submittedCaption = VideoCaptionUtils.sanitizeInput(
                 nameController.text,
               );
-              Navigator.pop(context);
-              _uploadToFirebase(path, caption);
+              Navigator.of(dialogContext).pop(_SaveSignDialogAction.save);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: KawAIColors.deepTeal,
@@ -223,7 +232,24 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           ),
         ],
       ),
-    ).then((_) => nameController.dispose());
+    );
+
+    await _waitForUiToSettle();
+    nameController.dispose();
+
+    if (action == _SaveSignDialogAction.discard) {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      return;
+    }
+
+    if (action == _SaveSignDialogAction.save) {
+      if (!mounted) {
+        return;
+      }
+      await _uploadToFirebase(path, submittedCaption);
+    }
   }
 
   // Uploads the recorded video to Firebase Storage under Recorded/[uid]/.

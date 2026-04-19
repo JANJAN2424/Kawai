@@ -180,6 +180,91 @@ class _ReelsCacheManager {
 
 final _reelsCacheManager = _ReelsCacheManager();
 
+class _ReelsFeedSnapshot {
+  const _ReelsFeedSnapshot({
+    required this.items,
+    required this.followingUserIds,
+  });
+
+  final List<_ReelItem> items;
+  final Set<String> followingUserIds;
+}
+
+class _ReelsFeedSnapshotStore {
+  static const String kSnapshotFileName = 'feed_snapshot.json';
+
+  Future<File> _snapshotFile() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(
+      '${docs.path}/${_ReelsCacheManager.kCacheDirName}',
+    );
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return File('${dir.path}/$kSnapshotFileName');
+  }
+
+  Future<_ReelsFeedSnapshot?> load() async {
+    try {
+      final file = await _snapshotFile();
+      if (!await file.exists()) {
+        return null;
+      }
+
+      final decoded =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        return null;
+      }
+
+      final items = rawItems
+          .whereType<Map>()
+          .map(
+            (item) => _ReelItem.fromSnapshot(
+              Map<String, dynamic>.from(item),
+            ),
+          )
+          .toList(growable: false);
+      if (items.isEmpty) {
+        return null;
+      }
+
+      final rawFollowingUserIds = decoded['followingUserIds'];
+      final followingUserIds = rawFollowingUserIds is List
+          ? rawFollowingUserIds.whereType<String>().toSet()
+          : <String>{};
+
+      return _ReelsFeedSnapshot(
+        items: items,
+        followingUserIds: followingUserIds,
+      );
+    } catch (e) {
+      debugPrint('Unable to load reels snapshot: $e');
+      return null;
+    }
+  }
+
+  Future<void> save({
+    required List<_ReelItem> items,
+    required Set<String> followingUserIds,
+  }) async {
+    try {
+      final file = await _snapshotFile();
+      final payload = <String, dynamic>{
+        'savedAt': DateTime.now().toIso8601String(),
+        'followingUserIds': followingUserIds.toList(growable: false),
+        'items': items.map((item) => item.toSnapshotJson()).toList(),
+      };
+      await file.writeAsString(jsonEncode(payload));
+    } catch (e) {
+      debugPrint('Unable to save reels snapshot: $e');
+    }
+  }
+}
+
+final _reelsFeedSnapshotStore = _ReelsFeedSnapshotStore();
+
 enum _ReelsFeedTab { forYou, following }
 
 enum _ReelAction { delete, report }
@@ -194,11 +279,16 @@ class ReelsPage extends StatefulWidget {
 }
 
 class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
+  static const String _offlineLoadMessage =
+      'You are offline and unable to load reels content. Please check your internet connection and try again.';
+
   final PageController _pageController = PageController();
   List<_ReelItem> _allReels = [];
   List<_ReelItem> _reels = [];
   Set<String> _followingUserIds = <String>{};
   bool _isLoading = true;
+  bool _isRefreshing = false;
+  bool _isOfflineState = false;
   bool _isSwitchingFeed = false;
   bool _isRouteVisible = true;
   int _currentIndex = 0;
@@ -214,6 +304,9 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
   // Players outside this window are fully disposed, releasing their
   // SurfaceView buffer slots. This prevents "Already acquired max frames 6".
   static const int _keepAliveRadius = 1;
+  static const int _preloadAheadCount = 3;
+  static const Duration _nextReelBufferTarget = Duration(seconds: 4);
+  static const Duration _nextReelBufferWaitTimeout = Duration(seconds: 2);
 
   bool get _isFollowingFeed => _activeFeedTab == _ReelsFeedTab.following;
 
@@ -229,16 +322,16 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
           );
       unawaited(_loadCurrentUserProfile());
     }
-    _reelsCacheManager.init().then((_) => _loadReels());
+    unawaited(_bootstrapReels());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _isRouteVisible = false;
+    _playRequestToken++;
     _pageController.dispose();
-    for (final r in _reels) {
-      r.disposePlayer();
-    }
+    _disposeReelPlayers(_allReels);
     super.dispose();
   }
 
@@ -287,6 +380,18 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _waitForUiToSettle() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      });
+    });
+    return completer.future;
+  }
+
   Future<T?> _presentFromReels<T>(
     Future<T?> Function() openView, {
     Future<void> Function(T? result)? onReturn,
@@ -300,6 +405,7 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     } finally {
       if (mounted) {
         _isRouteVisible = true;
+        await _waitForUiToSettle();
         if (onReturn != null) {
           await onReturn(result);
         }
@@ -346,19 +452,23 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
         currentUser.email != null && currentUser.email!.isNotEmpty
         ? currentUser.email!.split('@').first.trim()
         : null;
-    final profile = await ReelsSocialService.loadUserProfile(
-      uid: currentUser.uid,
-      fallbackDisplayName: currentUser.displayName,
-      fallbackUsername: emailPrefix,
-      fallbackProfileImageUrl: currentUser.photoURL,
-    );
-    _userProfileCache[currentUser.uid] = profile;
+    try {
+      final profile = await ReelsSocialService.loadUserProfile(
+        uid: currentUser.uid,
+        fallbackDisplayName: currentUser.displayName,
+        fallbackUsername: emailPrefix,
+        fallbackProfileImageUrl: currentUser.photoURL,
+      );
+      _userProfileCache[currentUser.uid] = profile;
 
-    if (!mounted) {
-      return;
+      if (!mounted) {
+        return;
+      }
+
+      setState(() => _currentUserProfile = profile);
+    } catch (error) {
+      debugPrint('Unable to load current reels profile: $error');
     }
-
-    setState(() => _currentUserProfile = profile);
   }
 
   Future<Set<String>> _loadFollowingUserIds() async {
@@ -375,13 +485,15 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
   List<_ReelItem> _filteredReelsForTab(
     _ReelsFeedTab tab, {
     Set<String>? followingUserIds,
+    List<_ReelItem>? sourceReels,
   }) {
+    final reels = sourceReels ?? _allReels;
     if (tab == _ReelsFeedTab.forYou) {
-      return List<_ReelItem>.from(_allReels);
+      return List<_ReelItem>.from(reels);
     }
 
     final allowedIds = followingUserIds ?? _followingUserIds;
-    return _allReels
+    return reels
         .where((reel) => allowedIds.contains(reel.uid))
         .toList(growable: false);
   }
@@ -395,46 +507,72 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     }
   }
 
-  void _resetFeedViewport() {
+  void _jumpFeedViewport(int page) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_pageController.hasClients) {
         return;
       }
 
-      _pageController.jumpToPage(0);
+      final targetPage = page < 0 ? 0 : page;
+      final currentPage = _pageController.page?.round();
+      if (currentPage == targetPage) {
+        return;
+      }
+      _pageController.jumpToPage(targetPage);
     });
   }
+
+  void _resetFeedViewport() => _jumpFeedViewport(0);
 
   Future<void> _applyFeedSelection({
     required _ReelsFeedTab tab,
     Set<String>? followingUserIds,
+    List<_ReelItem>? sourceReels,
+    Iterable<_ReelItem>? reelsToDispose,
+    String? preferredReelKey,
+    int? preferredIndex,
   }) async {
     _playRequestToken++;
-    _disposeReelPlayers(_allReels);
+    _disposeReelPlayers(reelsToDispose ?? _allReels);
 
+    final nextAllReels = sourceReels ?? _allReels;
     final resolvedFollowingIds = followingUserIds ?? _followingUserIds;
     final filtered = _filteredReelsForTab(
       tab,
       followingUserIds: resolvedFollowingIds,
+      sourceReels: nextAllReels,
     );
 
     if (!mounted) {
       return;
     }
 
+    var targetIndex = 0;
+    if (filtered.isNotEmpty) {
+      final preferredMatchIndex = preferredReelKey == null
+          ? -1
+          : filtered.indexWhere((reel) => _reelKey(reel) == preferredReelKey);
+      if (preferredMatchIndex >= 0) {
+        targetIndex = preferredMatchIndex;
+      } else if (preferredIndex != null) {
+        targetIndex = preferredIndex.clamp(0, filtered.length - 1);
+      }
+    }
+
     setState(() {
+      _allReels = nextAllReels;
       _activeFeedTab = tab;
       _followingUserIds = resolvedFollowingIds;
       _reels = filtered;
-      _currentIndex = 0;
+      _currentIndex = targetIndex;
     });
 
-    _resetFeedViewport();
+    _jumpFeedViewport(targetIndex);
 
     if (_isRouteVisible && filtered.isNotEmpty) {
-      _syncPlayersAround(0);
-      unawaited(_activateReel(0));
-      _primeAround(0);
+      _syncPlayersAround(targetIndex);
+      unawaited(_activateReel(targetIndex));
+      _primeAround(targetIndex);
     }
   }
 
@@ -479,6 +617,63 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     );
   }
 
+  String _reelKey(_ReelItem reel) => '${reel.uid}/${reel.fileName}';
+
+  Future<void> _persistFeedSnapshot() {
+    return _reelsFeedSnapshotStore.save(
+      items: _allReels,
+      followingUserIds: _followingUserIds,
+    );
+  }
+
+  Future<void> _removeReelLocally(_ReelItem reel) async {
+    final updatedAllReels = List<_ReelItem>.from(_allReels)..remove(reel);
+    final removedFeedIndex = _reels.indexOf(reel);
+    final updatedReels = List<_ReelItem>.from(_reels)..remove(reel);
+
+    reel.disposePlayer();
+
+    if (!mounted) {
+      return;
+    }
+
+    if (updatedReels.isEmpty) {
+      _playRequestToken++;
+      _disposeReelPlayers(_allReels);
+      setState(() {
+        _allReels = updatedAllReels;
+        _reels = updatedReels;
+        _currentIndex = 0;
+      });
+      await _persistFeedSnapshot();
+      return;
+    }
+
+    var nextIndex = _currentIndex;
+    if (removedFeedIndex >= 0) {
+      if (removedFeedIndex < _currentIndex) {
+        nextIndex = _currentIndex - 1;
+      } else if (removedFeedIndex == _currentIndex) {
+        nextIndex = _currentIndex.clamp(0, updatedReels.length - 1);
+      }
+    }
+    nextIndex = nextIndex.clamp(0, updatedReels.length - 1);
+
+    setState(() {
+      _allReels = updatedAllReels;
+      _reels = updatedReels;
+      _currentIndex = nextIndex;
+    });
+
+    _jumpFeedViewport(nextIndex);
+    _syncPlayersAround(nextIndex);
+    if (_isRouteVisible) {
+      unawaited(_activateReel(nextIndex));
+      _primeAround(nextIndex);
+    }
+    await _persistFeedSnapshot();
+  }
+
   void _showSnackBar(
     String message, {
     Color backgroundColor = const Color(0xFF00782B),
@@ -489,6 +684,41 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: backgroundColor),
     );
+  }
+
+  bool _isOfflineError(Object error) {
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is HandshakeException ||
+        error is http.ClientException) {
+      return true;
+    }
+
+    if (error is FirebaseException) {
+      final code = error.code.trim().toLowerCase();
+      if (code == 'network-request-failed' || code == 'unavailable') {
+        return true;
+      }
+
+      final message = (error.message ?? '').toLowerCase();
+      if (message.contains('network') ||
+          message.contains('internet') ||
+          message.contains('offline') ||
+          message.contains('socket') ||
+          message.contains('host lookup') ||
+          message.contains('unavailable')) {
+        return true;
+      }
+    }
+
+    final text = error.toString().toLowerCase();
+    return text.contains('socketexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('network is unreachable') ||
+        text.contains('network request failed') ||
+        text.contains('connection failed') ||
+        text.contains('timed out') ||
+        text.contains('offline');
   }
 
   Future<void> _toggleLike(int index) async {
@@ -818,9 +1048,12 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
       return;
     }
 
-    setState(() => reel.isDeleteBusy = true);
+    final previousAllReels = List<_ReelItem>.from(_allReels);
+    final previousReels = List<_ReelItem>.from(_reels);
+    final previousCurrentIndex = _currentIndex;
+
     try {
-      reel.disposePlayer();
+      await _removeReelLocally(reel);
       await ReelsSocialService.deleteReel(
         ownerUid: reel.uid,
         fileName: reel.fileName,
@@ -828,27 +1061,48 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
       if (!mounted) {
         return;
       }
-      await _refreshReels();
       _showSnackBar('Reel deleted.', backgroundColor: Colors.red.shade700);
     } catch (e) {
       if (!mounted) {
         return;
       }
+      setState(() {
+        _allReels = previousAllReels;
+        _reels = previousReels;
+        _currentIndex = previousReels.isEmpty
+            ? 0
+            : previousCurrentIndex.clamp(0, previousReels.length - 1);
+      });
+      _jumpFeedViewport(_currentIndex);
+      if (_reels.isNotEmpty) {
+        _syncPlayersAround(_currentIndex);
+        if (_isRouteVisible) {
+          unawaited(_activateReel(_currentIndex));
+          _primeAround(_currentIndex);
+        }
+      }
+      await _persistFeedSnapshot();
       _showSnackBar(
         'Unable to delete this reel right now.',
         backgroundColor: Colors.red,
       );
-      if (_allReels.contains(reel) || _reels.contains(reel)) {
-        setState(() => reel.isDeleteBusy = false);
-      }
     }
   }
 
-  Future<void> _loadReels() async {
-    setState(() {
-      _loadError = '';
-      _isLoading = true;
-    });
+  Future<void> _loadReels({
+    bool showLoadingIndicator = true,
+    String? preferredReelKey,
+    int? preferredIndex,
+  }) async {
+    if (mounted) {
+      setState(() {
+        _loadError = '';
+        if (showLoadingIndicator || _reels.isEmpty) {
+          _isLoading = true;
+        }
+        _isOfflineState = false;
+      });
+    }
     try {
       final currentUserId = FirebaseAuth.instance.currentUser?.uid;
       final followingUserIdsFuture = _loadFollowingUserIds();
@@ -937,49 +1191,73 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
             (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)),
       );
       final followingUserIds = await followingUserIdsFuture;
+      await _reelsFeedSnapshotStore.save(
+        items: items,
+        followingUserIds: followingUserIds,
+      );
 
       if (mounted) {
-        setState(() {
-          _allReels = items;
-          _followingUserIds = followingUserIds;
-          _isLoading = false;
-          _loadError = items.isEmpty
-              ? 'Found ${result.prefixes.length} folders but 0 videos loaded'
-              : '';
-        });
+        final previousAllReels = List<_ReelItem>.from(_allReels);
+        _isLoading = false;
+        _isOfflineState = false;
+        _loadError = items.isEmpty
+            ? 'Found ${result.prefixes.length} folders but 0 videos loaded'
+            : '';
         await _applyFeedSelection(
           tab: _activeFeedTab,
           followingUserIds: followingUserIds,
+          sourceReels: items,
+          reelsToDispose: previousAllReels,
+          preferredReelKey: preferredReelKey,
+          preferredIndex: preferredIndex,
         );
       }
     } catch (e) {
       debugPrint('Load reels FATAL: $e');
+      final isOffline = _isOfflineError(e);
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _loadError = e.toString();
+          _isOfflineState = isOffline;
+          _loadError = isOffline
+              ? _offlineLoadMessage
+              : 'Unable to load reels right now. Please try again later.';
         });
       }
     }
   }
 
   Future<void> _refreshReels() async {
-    _playRequestToken++;
-    _disposeReelPlayers(_allReels);
-    _userProfileCache.clear();
-
-    if (mounted) {
-      setState(() {
-        _allReels = [];
-        _reels = [];
-        _isLoading = true;
-        _currentIndex = 0;
-      });
+    if (_isRefreshing) {
+      return;
     }
 
-    _resetFeedViewport();
-    await _loadCurrentUserProfile(forceRefresh: true);
-    await _loadReels();
+    final preferredReelKey =
+        _currentIndex >= 0 && _currentIndex < _reels.length
+        ? _reelKey(_reels[_currentIndex])
+        : null;
+    final preferredIndex = _currentIndex;
+
+    if (mounted) {
+      setState(() => _isRefreshing = true);
+    }
+
+    try {
+      await _loadCurrentUserProfile(forceRefresh: true);
+    } catch (error) {
+      debugPrint('Refresh profile sync skipped: $error');
+    }
+    try {
+      await _loadReels(
+        showLoadingIndicator: _reels.isEmpty,
+        preferredReelKey: preferredReelKey,
+        preferredIndex: preferredIndex,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+      }
+    }
   }
 
   Future<void> _prepareReel(int index) async {
@@ -1019,6 +1297,74 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
         reel.isInitialized = false;
       }
       debugPrint('Prepare reel $index error: $e');
+    }
+  }
+
+  Future<void> _bootstrapReels() async {
+    await _reelsCacheManager.init();
+    final restored = await _restoreFeedSnapshot();
+    if (!mounted) {
+      return;
+    }
+    unawaited(_loadReels(showLoadingIndicator: !restored));
+  }
+
+  Future<bool> _restoreFeedSnapshot() async {
+    final snapshot = await _reelsFeedSnapshotStore.load();
+    if (snapshot == null || snapshot.items.isEmpty || !mounted) {
+      return false;
+    }
+
+    setState(() {
+      _allReels = snapshot.items;
+      _followingUserIds = snapshot.followingUserIds;
+      _isLoading = false;
+      _isOfflineState = false;
+      _loadError = '';
+      _currentIndex = 0;
+    });
+
+    await _applyFeedSelection(
+      tab: _activeFeedTab,
+      followingUserIds: snapshot.followingUserIds,
+    );
+    return true;
+  }
+
+  Future<void> _prepareAndPrebufferReel(int index) async {
+    await _prepareReel(index);
+    if (index < 0 || index >= _reels.length) {
+      return;
+    }
+
+    final reel = _reels[index];
+    if (!reel.hasPlayer || !reel.isInitialized) {
+      return;
+    }
+
+    final generation = reel.playerGeneration;
+    if (reel.player.state.buffer >= _nextReelBufferTarget) {
+      return;
+    }
+
+    try {
+      await reel.player.stream.buffer
+          .firstWhere(
+            (buffer) =>
+                !reel.hasPlayer ||
+                reel.playerGeneration != generation ||
+                buffer >= _nextReelBufferTarget,
+          )
+          .timeout(_nextReelBufferWaitTimeout);
+    } on TimeoutException {
+      if (reel.hasPlayer && reel.playerGeneration == generation) {
+        debugPrint(
+          'Reels[$index]: prebuffer wait timed out at '
+          '${reel.player.state.buffer.inMilliseconds}ms',
+        );
+      }
+    } catch (e) {
+      debugPrint('Reels[$index]: prebuffer skipped: $e');
     }
   }
 
@@ -1066,10 +1412,11 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
   }
 
   void _primeAround(int centerIndex) {
-    unawaited(_prepareReel(centerIndex + 1));
+    unawaited(_prepareAndPrebufferReel(centerIndex + 1));
     unawaited(_prepareReel(centerIndex - 1));
-    _prewarmCache(centerIndex + 2);
-    _prewarmCache(centerIndex - 2);
+    for (int offset = 2; offset <= _preloadAheadCount; offset++) {
+      _prewarmCache(centerIndex + offset);
+    }
   }
 
   // ── Pause ALL other active players before starting this one ───────────
@@ -1110,7 +1457,7 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     // 3. Play current reel
     unawaited(_activateReel(index));
 
-    // 4. Cache-only pre-warm for adjacent reels (safe, no buffer cost)
+    // 4. Keep the next reel ready and fetch the next 2 more in cache.
     _primeAround(index);
   }
 
@@ -1389,9 +1736,10 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
   }
 
   Widget _buildTopOverlayButton({
-    required IconData icon,
+    IconData? icon,
+    Widget? child,
     required String tooltip,
-    required VoidCallback onTap,
+    VoidCallback? onTap,
   }) {
     return Tooltip(
       message: tooltip,
@@ -1404,18 +1752,18 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
             child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(18),
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  border: Border.all(color: const Color(0x33FFFFFF)),
-                  borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: const Color(0x33FFFFFF)),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: child ?? Icon(icon, color: Colors.white, size: 22),
                 ),
-                child: Icon(icon, color: Colors.white, size: 22),
               ),
             ),
           ),
-        ),
       ),
     );
   }
@@ -1446,9 +1794,21 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 12),
           _buildTopOverlayButton(
-            icon: Icons.refresh_rounded,
             tooltip: 'Refresh',
-            onTap: () => unawaited(_refreshReels()),
+            onTap: _isRefreshing ? null : () => unawaited(_refreshReels()),
+            child: _isRefreshing
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(
+                    Icons.refresh_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
           ),
         ],
       ),
@@ -1456,10 +1816,14 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
   }
 
   Widget _buildFeedBody() {
-    if (_isLoading) {
+    if (_isLoading && _reels.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(color: Color(0xFF123D4A)),
       );
+    }
+
+    if (_isOfflineState && _reels.isEmpty) {
+      return _offlineState();
     }
 
     if (_reels.isEmpty) {
@@ -1493,14 +1857,161 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _buildFeedBody()),
-          _buildTopFeedBar(),
-          if (!_isLoading) _buildBottomActionBar(),
-        ],
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (_, __) {
+        _isRouteVisible = false;
+        _suspendFeedPlayback();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            Positioned.fill(child: _buildFeedBody()),
+            _buildTopFeedBar(),
+            if (_isOfflineState && _reels.isNotEmpty) _buildOfflineMessageBox(),
+            if (!_isLoading) _buildBottomActionBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOfflineMessageBox() {
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 76,
+      left: 16,
+      right: 16,
+      child: IgnorePointer(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xE61A1A1A),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white.withOpacity(0.14)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.26),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.wifi_off_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'No internet connection available. Reels may not update until you are back online.',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          height: 1.35,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _offlineState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 140, 24, 140),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withOpacity(0.16)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.wifi_off_rounded,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'You are offline',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  _offlineLoadMessage,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: () => unawaited(_refreshReels()),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Try Again'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KawAIColors.cream,
+                    foregroundColor: KawAIColors.deepTeal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1747,6 +2258,10 @@ class _FeedTabButton extends StatelessWidget {
 }
 
 class _ReelItem {
+  static const PlayerConfiguration _playerConfiguration = PlayerConfiguration(
+    bufferSize: 48 * 1024 * 1024,
+  );
+
   final String uid;
   final String displayName;
   final String username;
@@ -1783,9 +2298,43 @@ class _ReelItem {
     required this.isLiked,
   });
 
+  factory _ReelItem.fromSnapshot(Map<String, dynamic> json) {
+    return _ReelItem(
+      uid: (json['uid'] as String?) ?? '',
+      displayName: (json['displayName'] as String?) ?? '',
+      username: (json['username'] as String?) ?? '',
+      profileImageUrl: json['profileImageUrl'] as String?,
+      roleLabel: (json['roleLabel'] as String?) ?? '',
+      fileName: (json['fileName'] as String?) ?? '',
+      videoName: (json['videoName'] as String?) ?? '',
+      downloadUrl: (json['downloadUrl'] as String?) ?? '',
+      updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? ''),
+      likeCount: (json['likeCount'] as num?)?.toInt() ?? 0,
+      commentCount: (json['commentCount'] as num?)?.toInt() ?? 0,
+      isLiked: json['isLiked'] == true,
+    );
+  }
+
   bool get hasPlayer => _player != null;
   bool get isPreparing => _prepareFuture != null;
   int get playerGeneration => _playerGeneration;
+
+  Map<String, dynamic> toSnapshotJson() {
+    return <String, dynamic>{
+      'uid': uid,
+      'displayName': displayName,
+      'username': username,
+      'profileImageUrl': profileImageUrl,
+      'roleLabel': roleLabel,
+      'fileName': fileName,
+      'videoName': videoName,
+      'downloadUrl': downloadUrl,
+      'updatedAt': updatedAt?.toIso8601String(),
+      'likeCount': likeCount,
+      'commentCount': commentCount,
+      'isLiked': isLiked,
+    };
+  }
 
   Player get player {
     assert(_player != null, 'Call ensurePlayer() before accessing player');
@@ -1804,7 +2353,7 @@ class _ReelItem {
   void ensurePlayer() {
     if (_player != null) return;
     _playerGeneration++;
-    _player = Player();
+    _player = Player(configuration: _playerConfiguration);
     _videoController = VideoController(_player!);
     unawaited(_player!.setPlaylistMode(PlaylistMode.single));
   }
@@ -1829,7 +2378,20 @@ class _ReelItem {
   void disposePlayer() {
     _playerGeneration++;
     _prepareFuture = null;
-    unawaited(_player?.dispose());
+    final player = _player;
+    if (player != null) {
+      unawaited(() async {
+        try {
+          await player.pause();
+        } catch (_) {}
+        try {
+          await player.stop();
+        } catch (_) {}
+        try {
+          await player.dispose();
+        } catch (_) {}
+      }());
+    }
     _player = null;
     _videoController = null;
     isInitialized = false;

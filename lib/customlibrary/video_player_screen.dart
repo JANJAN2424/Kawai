@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -52,6 +53,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       DeviceOrientation.landscapeRight,
     ]);
     _loadVideo();
+  }
+
+  Future<void> _waitForUiToSettle() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      });
+    });
+    return completer.future;
   }
 
   Future<File> _getCacheFile() async {
@@ -205,6 +218,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
 
     if (confirmed != true) {
+      return;
+    }
+
+    await _waitForUiToSettle();
+    if (!mounted) {
       return;
     }
 
