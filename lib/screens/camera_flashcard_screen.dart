@@ -1605,6 +1605,8 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
   }
 
   Widget _buildQuizLobbyOrdered() {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quiz Lobby'),
@@ -1627,7 +1629,7 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         ),
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -2305,7 +2307,12 @@ class _CameraFlashcardScreenState extends State<CameraFlashcardScreen> {
         ),
         body: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -3826,6 +3833,8 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     final accuracy = widget.totalAttempts > 0
         ? ((widget.correctCount / widget.totalAttempts) * 100).toStringAsFixed(
             1,
@@ -3855,7 +3864,7 @@ class _QuizSessionSummaryScreenState extends State<QuizSessionSummaryScreen> {
         ),
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

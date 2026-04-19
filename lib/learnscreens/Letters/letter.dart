@@ -44,6 +44,8 @@ class LettersScreen extends StatefulWidget {
 class _LettersScreenState extends State<LettersScreen> {
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
@@ -78,7 +80,7 @@ class _LettersScreenState extends State<LettersScreen> {
             child: Container(color: Colors.white.withOpacity(0.32)),
           ),
           ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            padding: EdgeInsets.fromLTRB(16, 24, 16, 24 + bottomInset),
             itemCount: _letterLessons.length,
             itemBuilder: (context, index) {
               return Padding(

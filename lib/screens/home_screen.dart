@@ -19,8 +19,6 @@ import 'package:kamai/services/admin_content_service.dart';
 import 'package:kamai/theme/kawai_theme.dart';
 import 'package:kamai/widgets/announcement_message_view.dart';
 
-enum _GetStartedAction { startLearning, openChatbot }
-
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -30,15 +28,12 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
-  static const String _getStartedGuideSeenField = 'hasSeenGetStartedGuide';
-
   late final AnimationController _entranceController;
 
   String _userName = 'Learner';
   String _userInitials = 'L';
   String? _userPhotoUrl;
   bool _isLoadingUser = true;
-  bool _hasHandledStartupDialogs = false;
 
   @override
   void initState() {
@@ -49,7 +44,7 @@ class _HomeScreenState extends State<HomeScreen>
     )..forward();
     _loadUserData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_runStartupDialogs());
+      unawaited(_showAnnouncementIfNeeded());
     });
   }
 
@@ -134,67 +129,6 @@ class _HomeScreenState extends State<HomeScreen>
       return parts[0][0].toUpperCase();
     }
     return 'K';
-  }
-
-  Future<void> _runStartupDialogs() async {
-    if (_hasHandledStartupDialogs) {
-      return;
-    }
-    _hasHandledStartupDialogs = true;
-
-    await _showGetStartedGuideIfNeeded();
-    if (!mounted) {
-      return;
-    }
-    await _showAnnouncementIfNeeded();
-  }
-
-  Future<void> _showGetStartedGuideIfNeeded() async {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser == null) {
-      return;
-    }
-
-    final userRef = FirebaseFirestore.instance
-        .collection('users')
-        .doc(currentUser.uid);
-
-    try {
-      final userDoc = await userRef.get().timeout(const Duration(seconds: 2));
-      final data = userDoc.data() ?? <String, dynamic>{};
-      if (!mounted || data[_getStartedGuideSeenField] == true) {
-        return;
-      }
-
-      final action = await showDialog<_GetStartedAction>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => _GetStartedGuideDialog(
-          firstName: _isLoadingUser ? 'Learner' : _firstName,
-        ),
-      );
-
-      if (action == null) {
-        return;
-      }
-
-      await userRef
-          .set({
-            _getStartedGuideSeenField: true,
-            'getStartedGuideSeenAt': FieldValue.serverTimestamp(),
-            'lastUpdated': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true))
-          .timeout(const Duration(seconds: 2));
-
-      if (!mounted) {
-        return;
-      }
-      if (action == _GetStartedAction.openChatbot) {
-        await _pushPage(const ChatbotScreen());
-      }
-    } catch (error) {
-      debugPrint('Skipping get started guide while unavailable: $error');
-    }
   }
 
   Future<void> _showAnnouncementIfNeeded() async {
@@ -362,16 +296,8 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final width = mediaQuery.size.width;
-    final height = mediaQuery.size.height;
     final bottomInset = mediaQuery.padding.bottom;
-    final compactPhone = width < 390 || height < 780;
-    final veryCompactPhone = width < 340 || height < 700;
-    final horizontalPadding = width < 360 ? 12.0 : width < 430 ? 14.0 : 18.0;
-    final sectionSpacing = compactPhone ? 14.0 : 18.0;
-    final dockReservedSpace =
-        (veryCompactPhone ? 118.0 : compactPhone ? 126.0 : 144.0) +
-        bottomInset;
-    final dockBottomOffset = (compactPhone ? 8.0 : 12.0) + (bottomInset * 0.18);
+    final horizontalPadding = width < 360 ? 14.0 : 18.0;
 
     const features = [
       _FeatureCardData(
@@ -452,7 +378,7 @@ class _HomeScreenState extends State<HomeScreen>
                 horizontalPadding,
                 12,
                 horizontalPadding,
-                dockReservedSpace,
+                144 + bottomInset,
               ),
               physics: const BouncingScrollPhysics(),
               child: Column(
@@ -463,10 +389,9 @@ class _HomeScreenState extends State<HomeScreen>
                     child: _HeaderSection(
                       firstName: _isLoadingUser ? 'Learner' : _firstName,
                       greeting: _getTimeBasedGreeting(),
-                      compact: compactPhone,
                     ),
                   ),
-                  SizedBox(height: sectionSpacing),
+                  const SizedBox(height: 18),
                   _buildEntrance(
                     begin: 0.18,
                     end: 0.52,
@@ -481,7 +406,7 @@ class _HomeScreenState extends State<HomeScreen>
                       },
                     ),
                   ),
-                  SizedBox(height: sectionSpacing),
+                  const SizedBox(height: 18),
                   _buildEntrance(
                     begin: 0.36,
                     end: 0.8,
@@ -524,13 +449,12 @@ class _HomeScreenState extends State<HomeScreen>
           Positioned(
             left: horizontalPadding,
             right: horizontalPadding,
-            bottom: dockBottomOffset,
+            bottom: 12 + (bottomInset * 0.18),
             child: _buildEntrance(
               begin: 0.56,
               end: 1.0,
               child: _BottomDock(
-                avatar: _buildProfileAvatar(size: compactPhone ? 58 : 62),
-                compact: compactPhone,
+                avatar: _buildProfileAvatar(),
                 onChatTap: () => _pushPage(const ChatbotScreen()),
                 onProfileTap: () => _pushPage(const SettingsPage()),
                 onSettingsTap: () => _pushPage(const SettingsPage()),
@@ -543,284 +467,18 @@ class _HomeScreenState extends State<HomeScreen>
   }
 }
 
-class _GetStartedGuideDialog extends StatelessWidget {
-  const _GetStartedGuideDialog({required this.firstName});
-
-  final String firstName;
-
-  @override
-  Widget build(BuildContext context) {
-    const steps = [
-      _GetStartedStep(
-        stepNumber: '1',
-        icon: Icons.home_rounded,
-        title: 'Start from the dashboard',
-        description:
-            'Use the home screen to open AI Kam, KawAI Reels, and the rest of the learning tools.',
-      ),
-      _GetStartedStep(
-        stepNumber: '2',
-        icon: Icons.school_rounded,
-        title: 'Practice one lesson at a time',
-        description:
-            'Try flashcards and topic cards like numbers, colors, letters, days, months, and WH questions.',
-      ),
-      _GetStartedStep(
-        stepNumber: '3',
-        icon: Icons.support_agent_rounded,
-        title: 'Ask for help anytime',
-        description:
-            'You may ask our chatbot if you need assistance, want guidance, or are not sure what to open next.',
-      ),
-    ];
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: PopScope(
-        canPop: false,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Container(
-            decoration: BoxDecoration(
-              color: KawAIColors.cream,
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.16),
-                  blurRadius: 24,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: KawAIColors.deepTeal.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Icon(
-                      Icons.rocket_launch_rounded,
-                      color: KawAIColors.deepTeal,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Welcome to KawAI, $firstName!',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: KawAIColors.deepTeal,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Here is a quick Get Started guide to help you use the app with confidence.',
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.45,
-                      color: KawAIColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  for (final step in steps) ...[
-                    _GetStartedStepCard(step: step),
-                    const SizedBox(height: 12),
-                  ],
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: KawAIColors.softGold.withOpacity(0.16),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: KawAIColors.gold.withOpacity(0.28),
-                      ),
-                    ),
-                    child: const Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.lightbulb_outline_rounded,
-                          color: KawAIColors.deepTeal,
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Tip: You can explore the lessons at your own pace and return to the chatbot whenever you need help.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.4,
-                              color: KawAIColors.ink,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => Navigator.of(
-                            context,
-                          ).pop(_GetStartedAction.openChatbot),
-                          icon: const Icon(Icons.chat_bubble_outline_rounded),
-                          label: const Text('Ask Chatbot'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: KawAIColors.deepTeal,
-                            side: const BorderSide(color: KawAIColors.deepTeal),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => Navigator.of(
-                            context,
-                          ).pop(_GetStartedAction.startLearning),
-                          icon: const Icon(Icons.arrow_forward_rounded),
-                          label: const Text('Start Learning'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: KawAIColors.deepTeal,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GetStartedStep {
-  const _GetStartedStep({
-    required this.stepNumber,
-    required this.icon,
-    required this.title,
-    required this.description,
-  });
-
-  final String stepNumber;
-  final IconData icon;
-  final String title;
-  final String description;
-}
-
-class _GetStartedStepCard extends StatelessWidget {
-  const _GetStartedStepCard({required this.step});
-
-  final _GetStartedStep step;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.92),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: KawAIColors.deepTeal.withOpacity(0.08)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: const BoxDecoration(
-              color: KawAIColors.deepTeal,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              step.stepNumber,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(step.icon, color: KawAIColors.gold, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        step.title,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: KawAIColors.deepTeal,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  step.description,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    color: KawAIColors.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _HeaderSection extends StatelessWidget {
-  const _HeaderSection({
-    required this.firstName,
-    required this.greeting,
-    required this.compact,
-  });
+  const _HeaderSection({required this.firstName, required this.greeting});
 
   final String firstName;
   final String greeting;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         Container(
-          height: compact ? 112 : 126,
+          height: 126,
           decoration: BoxDecoration(
             color: KawAIColors.deepTeal.withOpacity(0.96),
             borderRadius: BorderRadius.circular(30),
@@ -832,7 +490,7 @@ class _HeaderSection extends StatelessWidget {
               ),
             ],
           ),
-          child: Center(
+          child: const Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -841,33 +499,30 @@ class _HeaderSection extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: compact ? 26 : 30,
+                    fontSize: 30,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: compact ? 18 : 20),
+                  padding: EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
                     'Dashboard and Learning Hub about deaf culture and sign language',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 13.5 : 15,
-                      color: KawAIColors.softGold,
-                    ),
+                    style: TextStyle(fontSize: 15, color: KawAIColors.softGold),
                   ),
                 ),
               ],
             ),
           ),
         ),
-        SizedBox(height: compact ? 10 : 12),
+        const SizedBox(height: 12),
         Container(
           width: double.infinity,
-          padding: EdgeInsets.all(compact ? 16 : 18),
+          padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             color: const Color(0xFFF8F3E7).withOpacity(0.96),
             borderRadius: BorderRadius.circular(24),
@@ -1003,10 +658,7 @@ class _FeatureGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final screenSize = MediaQuery.sizeOf(context);
-        final singleColumn = constraints.maxWidth < 340;
-        final compact = screenSize.width < 390 || screenSize.height < 780;
-        final spacing = compact ? 12.0 : 14.0;
+        final singleColumn = constraints.maxWidth < 320;
 
         return GridView.builder(
           shrinkWrap: true,
@@ -1014,11 +666,9 @@ class _FeatureGrid extends StatelessWidget {
           itemCount: items.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: singleColumn ? 1 : 2,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            childAspectRatio: singleColumn
-                ? (compact ? 1.3 : 1.4)
-                : (compact ? 0.98 : 0.9),
+            crossAxisSpacing: 14,
+            mainAxisSpacing: 14,
+            childAspectRatio: singleColumn ? 1.45 : 0.9,
           ),
           itemBuilder: (context, index) {
             return _FeatureBoxCard(
@@ -1042,26 +692,21 @@ class _LessonSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final screenSize = MediaQuery.sizeOf(context);
-        final singleColumn = constraints.maxWidth < 360;
-        final compact = screenSize.width < 390 || screenSize.height < 780;
-        final spacing = compact ? 12.0 : 14.0;
+        final singleColumn = constraints.maxWidth < 320;
 
         return Column(
           children: [
             const _SectionTitleBox(title: 'Let\'s Learn to Sign!'),
-            SizedBox(height: spacing),
+            const SizedBox(height: 14),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: items.length,
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: singleColumn ? 1 : 2,
-                crossAxisSpacing: spacing,
-                mainAxisSpacing: spacing,
-                childAspectRatio: singleColumn
-                    ? (compact ? 1.28 : 1.36)
-                    : (compact ? 1.02 : 0.9),
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                childAspectRatio: singleColumn ? 1.4 : 0.82,
               ),
               itemBuilder: (context, index) {
                 return _LessonBoxCard(
@@ -1119,16 +764,14 @@ class _FeatureBoxCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 190;
-        final dense = constraints.maxWidth < 170;
-        final padding = dense ? 12.0 : compact ? 14.0 : 16.0;
+    return _DashboardBox(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 180;
 
-        return _DashboardBox(
-          onTap: onTap,
-          padding: EdgeInsets.all(padding),
-          child: Column(
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
@@ -1136,40 +779,30 @@ class _FeatureBoxCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: dense ? 17 : compact ? 18 : 20,
+                  fontSize: compact ? 18 : 20,
                   fontWeight: FontWeight.w800,
                   color: KawAIColors.gold,
                   height: 1.05,
                 ),
               ),
-              SizedBox(height: dense ? 4 : 6),
+              const SizedBox(height: 6),
               Text(
                 data.subtitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: dense ? 11.5 : compact ? 12 : 13,
+                  fontSize: compact ? 12 : 13,
                   color: Colors.black87,
                 ),
               ),
-              SizedBox(height: dense ? 6 : 8),
-              Expanded(
-                child: Center(
-                  child: SizedBox(
-                    height: dense ? 54 : compact ? 62 : 72,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: data.artwork,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: dense ? 8 : 10),
+              const SizedBox(height: 8),
+              Expanded(child: Center(child: data.artwork)),
+              const SizedBox(height: 10),
               Container(
                 width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 12 : 14,
-                  vertical: dense ? 9 : 11,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
                 ),
                 decoration: BoxDecoration(
                   color: KawAIColors.deepTeal,
@@ -1183,10 +816,10 @@ class _FeatureBoxCard extends StatelessWidget {
                         data.buttonLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: KawAIColors.softGold,
                           fontWeight: FontWeight.w800,
-                          fontSize: dense ? 12.5 : 13.5,
+                          fontSize: 13.5,
                         ),
                       ),
                     ),
@@ -1194,15 +827,15 @@ class _FeatureBoxCard extends StatelessWidget {
                     Icon(
                       data.buttonIcon,
                       color: KawAIColors.softGold,
-                      size: dense ? 16 : 18,
+                      size: 18,
                     ),
                   ],
                 ),
               ),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1215,29 +848,24 @@ class _LessonBoxCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 190;
-        final dense = constraints.maxWidth < 170;
-        final padding = dense ? 12.0 : compact ? 14.0 : 16.0;
+    return _DashboardBox(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 180;
 
-        return _DashboardBox(
-          onTap: onTap,
-          padding: EdgeInsets.all(padding),
-          child: Column(
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: dense ? 38 : compact ? 44 : 50,
-                child: FittedBox(fit: BoxFit.scaleDown, child: data.artwork),
-              ),
-              SizedBox(height: dense ? 6 : 8),
+              SizedBox(height: compact ? 44 : 50, child: data.artwork),
+              const SizedBox(height: 8),
               Text(
                 data.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: dense ? 16 : compact ? 17 : 19,
+                  fontSize: compact ? 17 : 19,
                   fontWeight: FontWeight.w800,
                   color: KawAIColors.gold,
                   height: 1.05,
@@ -1249,14 +877,14 @@ class _LessonBoxCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: dense ? 11.5 : compact ? 12 : 13,
+                  fontSize: compact ? 12 : 13,
                   color: Colors.black87,
                 ),
               ),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1314,43 +942,31 @@ class _DashboardBoxState extends State<_DashboardBox> {
 class _BottomDock extends StatelessWidget {
   const _BottomDock({
     required this.avatar,
-    required this.compact,
     required this.onChatTap,
     required this.onProfileTap,
     required this.onSettingsTap,
   });
 
   final Widget avatar;
-  final bool compact;
   final VoidCallback onChatTap;
   final VoidCallback onProfileTap;
   final VoidCallback onSettingsTap;
 
   @override
   Widget build(BuildContext context) {
-    final dockHeight = compact ? 94.0 : 106.0;
-    final dockTopInset = compact ? 20.0 : 24.0;
-    final dockPadding = compact ? 18.0 : 24.0;
-    final labelTopPadding = compact ? 24.0 : 28.0;
-
     return SizedBox(
-      height: dockHeight,
+      height: 106,
       child: Stack(
         alignment: Alignment.topCenter,
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            top: dockTopInset,
+            top: 24,
             child: Container(
-              padding: EdgeInsets.fromLTRB(
-                dockPadding,
-                compact ? 14 : 16,
-                dockPadding,
-                compact ? 14 : 16,
-              ),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
               decoration: BoxDecoration(
                 color: KawAIColors.deepTeal.withOpacity(0.97),
-                borderRadius: BorderRadius.circular(compact ? 24 : 28),
+                borderRadius: BorderRadius.circular(28),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.16),
@@ -1366,7 +982,6 @@ class _BottomDock extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: _DockButton(
                         icon: Icons.chat_bubble_outline_rounded,
-                        compact: compact,
                         onTap: onChatTap,
                       ),
                     ),
@@ -1375,13 +990,13 @@ class _BottomDock extends StatelessWidget {
                     child: Center(
                       child: GestureDetector(
                         onTap: onProfileTap,
-                        child: Padding(
-                          padding: EdgeInsets.only(top: labelTopPadding),
+                        child: const Padding(
+                          padding: EdgeInsets.only(top: 28),
                           child: Text(
                             'MY PROFILE',
                             style: TextStyle(
                               color: KawAIColors.softGold,
-                              fontSize: compact ? 10 : 11,
+                              fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.3,
                             ),
@@ -1395,7 +1010,6 @@ class _BottomDock extends StatelessWidget {
                       alignment: Alignment.centerRight,
                       child: _DockButton(
                         icon: Icons.settings_outlined,
-                        compact: compact,
                         onTap: onSettingsTap,
                       ),
                     ),
@@ -1415,25 +1029,16 @@ class _BottomDock extends StatelessWidget {
 }
 
 class _DockButton extends StatelessWidget {
-  const _DockButton({
-    required this.icon,
-    required this.compact,
-    required this.onTap,
-  });
+  const _DockButton({required this.icon, required this.onTap});
 
   final IconData icon;
-  final bool compact;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Icon(
-        icon,
-        color: KawAIColors.softGold,
-        size: compact ? 27 : 30,
-      ),
+      child: Icon(icon, color: KawAIColors.softGold, size: 30),
     );
   }
 }

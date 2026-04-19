@@ -33,6 +33,8 @@ class DaysScreen extends StatefulWidget {
 class _DaysScreenState extends State<DaysScreen> {
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
@@ -67,7 +69,7 @@ class _DaysScreenState extends State<DaysScreen> {
             child: Container(color: Colors.white.withOpacity(0.32)),
           ),
           ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            padding: EdgeInsets.fromLTRB(16, 24, 16, 24 + bottomInset),
             itemCount: _dayLessons.length,
             itemBuilder: (context, index) {
               return Padding(
@@ -140,7 +142,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex.clamp(0, _dayLessons.length - 1).toInt();
+    _currentIndex = widget.initialIndex
+        .clamp(0, _dayLessons.length - 1)
+        .toInt();
     _pageController = PageController(initialPage: _currentIndex);
   }
 

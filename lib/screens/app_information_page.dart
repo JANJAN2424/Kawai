@@ -286,7 +286,7 @@ class _InfoHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'KawAI combines AI-assisted sign recognition, guided lessons for months, days, letters, numbers, colors, and WH questions, quiz practice, and reels to support sign language learning and accessibility.',
+                  'KawAI combines AI-assisted alphabet sign recognition, guided lessons for months, days, letters, numbers, colors, and WH questions, quiz practice, and reels to support sign language learning and accessibility.',
                   style: AppInformationPage._bodyStyle,
                 ),
               ],

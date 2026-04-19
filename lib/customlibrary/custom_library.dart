@@ -211,9 +211,8 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(_SaveSignDialogAction.discard),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_SaveSignDialogAction.discard),
             style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
             child: const Text('Discard'),
           ),
@@ -453,6 +452,8 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     if (_controller == null || !_controller!.value.isInitialized) {
       return Scaffold(
         backgroundColor: KawAIColors.mist,
@@ -568,7 +569,7 @@ class _CustomLibraryScreenState extends State<CustomLibraryScreen> {
           ),
           boxShadow: KawAIShadows.soft,
         ),
-        padding: const EdgeInsets.symmetric(vertical: 30),
+        padding: EdgeInsets.fromLTRB(0, 30, 0, 30 + bottomInset),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [

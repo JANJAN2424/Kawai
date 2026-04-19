@@ -5,10 +5,7 @@ class _MonthLesson {
   final String title;
   final String assetPath;
 
-  const _MonthLesson({
-    required this.title,
-    required this.assetPath,
-  });
+  const _MonthLesson({required this.title, required this.assetPath});
 }
 
 const List<_MonthLesson> _monthLessons = [
@@ -72,6 +69,8 @@ class MonthsScreen extends StatefulWidget {
 class _MonthsScreenState extends State<MonthsScreen> {
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
@@ -106,7 +105,7 @@ class _MonthsScreenState extends State<MonthsScreen> {
             child: Container(color: Colors.white.withOpacity(0.32)),
           ),
           ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            padding: EdgeInsets.fromLTRB(16, 24, 16, 24 + bottomInset),
             itemCount: _monthLessons.length,
             itemBuilder: (context, index) {
               final lesson = _monthLessons[index];
@@ -182,7 +181,9 @@ class _MonthDetailScreenState extends State<MonthDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex.clamp(0, _monthLessons.length - 1).toInt();
+    _currentIndex = widget.initialIndex
+        .clamp(0, _monthLessons.length - 1)
+        .toInt();
     _pageController = PageController(initialPage: _currentIndex);
   }
 
@@ -388,18 +389,11 @@ class _MonthAssetError extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.error,
-            color: Colors.red,
-            size: 60,
-          ),
+          const Icon(Icons.error, color: Colors.red, size: 60),
           const SizedBox(height: 16),
           Text(
             'Failed to load: $assetPath',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-            ),
+            style: const TextStyle(color: Colors.white, fontSize: 12),
             textAlign: TextAlign.center,
           ),
         ],

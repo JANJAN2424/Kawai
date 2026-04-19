@@ -114,11 +114,13 @@ class AppKnowledgeBase {
     AppFeatureInfo(
       title: 'AI Kam',
       summary:
-          'AI Kam opens a live camera recognition experience for hand sign detection. It can prepare the camera preview, switch cameras, and show prediction feedback.',
+          'AI Kam opens a live camera recognition experience for alphabet hand sign detection. It currently recognizes letters only and works best when one hand is centered, fully visible, and fills most of the camera view.',
       workflow: [
         'From the dashboard, tap AI Kam.',
         'Allow camera access if prompted.',
-        'Point a hand sign at the camera and review the prediction details.',
+        'Show one alphabet hand sign only, keep the full hand visible, and center it in the camera.',
+        'Move your hand closer so it fills most of the screen without cutting off the fingers or palm.',
+        'Tap Capture and review the prediction details.',
       ],
     ),
     AppFeatureInfo(
@@ -228,6 +230,11 @@ class AppKnowledgeBase {
       question: 'How do I practice sign language in the app?',
       answer:
           'Use Flashcards Quiz for camera-based practice sessions, or browse the Months, Days, Letters, Numbers, Colors, and WH Questions lesson screens for guided examples.',
+    ),
+    AppFaqItem(
+      question: 'How do I use AI Kam?',
+      answer:
+          'Open AI Kam, allow camera access, and show one alphabet hand sign at a time. AI Kam currently detects letters, so keep one hand centered, fully visible, well lit, and large enough to fill most of the camera view before tapping Capture. If the result is unclear, adjust your hand position, distance, lighting, or background and try again.',
     ),
     AppFaqItem(
       question: 'What lesson topics are available in KawAI?',

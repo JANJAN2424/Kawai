@@ -11,15 +11,7 @@ const List<String> _whLessons = [
 ];
 
 String _whAssetPath(int index) {
-  const fileNames = [
-    'HOW',
-    'WHAT',
-    'WHEN',
-    'WHERE_',
-    'WHICH',
-    'WHO',
-    'WHY',
-  ];
+  const fileNames = ['HOW', 'WHAT', 'WHEN', 'WHERE_', 'WHICH', 'WHO', 'WHY'];
   return 'lib/learnscreens/WH_QUESTIONS/videos/${fileNames[index]}.webp';
 }
 
@@ -33,6 +25,8 @@ class WhWordsScreen extends StatefulWidget {
 class _WhWordsScreenState extends State<WhWordsScreen> {
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A2A2A),
       appBar: AppBar(
@@ -67,7 +61,7 @@ class _WhWordsScreenState extends State<WhWordsScreen> {
             child: Container(color: Colors.white.withOpacity(0.32)),
           ),
           ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            padding: EdgeInsets.fromLTRB(16, 24, 16, 24 + bottomInset),
             itemCount: _whLessons.length,
             itemBuilder: (context, index) {
               return Padding(
@@ -141,9 +135,7 @@ class _WhWordDetailScreenState extends State<WhWordDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex
-        .clamp(0, _whLessons.length - 1)
-        .toInt();
+    _currentIndex = widget.initialIndex.clamp(0, _whLessons.length - 1).toInt();
     _pageController = PageController(initialPage: _currentIndex);
   }
 

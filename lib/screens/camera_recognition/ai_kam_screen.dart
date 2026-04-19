@@ -167,6 +167,67 @@ class _PredictionBar extends StatelessWidget {
   }
 }
 
+class _GuideTip extends StatelessWidget {
+  const _GuideTip({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.accentColor,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accentColor.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accentColor.withOpacity(0.16)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: accentColor.withOpacity(0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: accentColor, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  message,
+                  style: textTheme.bodyMedium?.copyWith(height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class AIKamScreen extends StatefulWidget {
   const AIKamScreen({super.key});
 
@@ -214,6 +275,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
   bool _isSwitchingCamera = false;
   bool _isDisposed = false;
   bool _isPermissionPermanentlyDenied = false;
+  bool _hasShownUsageGuide = false;
   // Invalidate stale camera callbacks when the controller is recreated.
   int _cameraSessionId = 0;
   _AiKamScreenPhase _screenPhase = _AiKamScreenPhase.initializing;
@@ -287,7 +349,10 @@ class _AIKamScreenState extends State<AIKamScreen> {
         _screenPhase = _AiKamScreenPhase.ready;
         _isSwitchingCamera = false;
         _statusMessage =
-            'Frame one hand gesture, then tap Capture to analyze it.';
+            'Center one alphabet hand sign, keep the full hand visible, and let it fill most of the frame before tapping Capture.';
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_showUsageGuide());
       });
     } catch (e, stackTrace) {
       debugPrint('AI Kam initialization error: $e\n$stackTrace');
@@ -444,7 +509,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
         _isLowLight = false;
         _smoothedInferenceMillis = 0;
         _statusMessage =
-            'Frame one hand gesture, then tap Capture to analyze it.';
+            'Center one alphabet hand sign, keep the full hand visible, and let it fill most of the frame before tapping Capture.';
       });
     } catch (e, stackTrace) {
       debugPrint('AI Kam camera start error: $e\n$stackTrace');
@@ -552,7 +617,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
     }
 
     _setStatus(
-      'Using ${_cameraLabel.toLowerCase()}. Tap Capture when the gesture is framed.',
+      'Using ${_cameraLabel.toLowerCase()}. Center one alphabet hand sign and tap Capture when it fills most of the frame.',
     );
   }
 
@@ -900,18 +965,166 @@ class _AIKamScreenState extends State<AIKamScreen> {
     required bool isLowLight,
   }) {
     if (prediction != null) {
-      return 'Analyzed hand sign: ${prediction.displayLabel}';
+      return 'Analyzed alphabet sign: ${prediction.displayLabel}';
     }
 
     if (isLowLight) {
-      return 'Lighting looks low in the captured image. Move to a brighter spot and retake the photo.';
+      return 'Lighting looks low in the captured image. Move to a brighter spot and retake the photo with your full hand centered in view.';
     }
 
     if (prediction == null) {
-      return 'No confident hand gesture was found in the captured image. Keep only the target hand in frame and retake it.';
+      return 'No clear alphabet hand sign was found. Keep only one hand in frame, let it fill most of the screen, and retake the photo.';
     }
 
     return 'Capture an image to analyze the hand gesture.';
+  }
+
+  Future<void> _showUsageGuide({bool force = false}) async {
+    if (_isDisposed || !mounted) {
+      return;
+    }
+
+    if (!force && _hasShownUsageGuide) {
+      return;
+    }
+
+    _hasShownUsageGuide = true;
+
+    final colorScheme = Theme.of(context).colorScheme;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final textTheme = Theme.of(dialogContext).textTheme;
+
+        return AlertDialog(
+          backgroundColor: colorScheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+          contentPadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          title: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  color: colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'AI Kam Camera Guide',
+                  style: textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'For better results, prepare one clear hand sign before you press Capture.',
+                    style: textTheme.bodyMedium?.copyWith(height: 1.5),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFD870).withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFFFFD870).withOpacity(0.3),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          color: Color(0xFF8A5A00),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'AI Kam currently detects alphabet signs only.',
+                            style: textTheme.bodyMedium?.copyWith(
+                              height: 1.4,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const _GuideTip(
+                    icon: Icons.pan_tool_alt_rounded,
+                    title: 'Show one hand only',
+                    message:
+                        'Keep only the hand you want to detect inside the camera so the model can focus on a single sign.',
+                    accentColor: Color(0xFF0F766E),
+                  ),
+                  const SizedBox(height: 10),
+                  const _GuideTip(
+                    icon: Icons.center_focus_strong_rounded,
+                    title: 'Center your hand',
+                    message:
+                        'Place your hand in the middle of the camera view and keep all fingers visible.',
+                    accentColor: Color(0xFF2563EB),
+                  ),
+                  const SizedBox(height: 10),
+                  const _GuideTip(
+                    icon: Icons.photo_size_select_large_rounded,
+                    title: 'Let the hand fill most of the screen',
+                    message:
+                        'Move a little closer so your hand occupies most of the preview, but do not cut off the fingers or palm.',
+                    accentColor: Color(0xFF0F766E),
+                  ),
+                  const SizedBox(height: 10),
+                  const _GuideTip(
+                    icon: Icons.wb_sunny_outlined,
+                    title: 'Use bright lighting',
+                    message:
+                        'A bright area and a simple background make it easier for the camera to read the sign correctly.',
+                    accentColor: Color(0xFFB45309),
+                  ),
+                  const SizedBox(height: 10),
+                  const _GuideTip(
+                    icon: Icons.camera_alt_rounded,
+                    title: 'Hold still, then capture',
+                    message:
+                        'AI Kam analyzes the image only after you tap Capture. If the result is unclear, adjust your hand position and retake the photo.',
+                    accentColor: Color(0xFF2563EB),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(force ? 'Close' : 'Start Camera'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   String _cleanLabel(String rawLabel) {
@@ -1036,7 +1249,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
       _latestPredictions = const <_PredictionEntry>[];
       _isLowLight = false;
       _statusMessage =
-          'Result cleared. Frame one hand gesture, then tap Capture.';
+          'Result cleared. Center one alphabet hand sign, let it fill most of the frame, then tap Capture.';
     });
   }
 
@@ -1069,6 +1282,16 @@ class _AIKamScreenState extends State<AIKamScreen> {
           elevation: 0,
           title: const Text('AI Kam'),
           actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton.filledTonal(
+                onPressed: () {
+                  unawaited(_showUsageGuide(force: true));
+                },
+                tooltip: 'Usage guide',
+                icon: const Icon(Icons.info_outline_rounded),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: IconButton.filledTonal(
@@ -1574,8 +1797,8 @@ class _AIKamScreenState extends State<AIKamScreen> {
           Text(
             primaryPrediction == null
                 ? _isLowLight
-                      ? 'The captured image is dim. Add more light and retake the photo for a cleaner result.'
-                      : 'Keep one hand gesture centered in the frame, then tap Capture again.'
+                      ? 'The captured image is dim. Add more light and retake the photo with your full hand clearly visible.'
+                      : 'Keep one alphabet hand sign centered, let it fill most of the frame, then tap Capture again.'
                 : _isLowLight
                 ? 'A result was found, but brighter lighting can improve the next capture.'
                 : 'Capture again whenever you want to analyze a new hand gesture.',
@@ -1629,7 +1852,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
                 border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
               child: Text(
-                'Capture an image to analyze the gesture.',
+                'Capture a clear alphabet hand sign to analyze it.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: Colors.white.withOpacity(0.78),
                 ),
@@ -1708,7 +1931,7 @@ class _AIKamScreenState extends State<AIKamScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Predictions run only after you press Capture, so the preview stays idle until you are ready.',
+          'AI Kam checks one alphabet sign per photo. Center one hand, let it fill most of the frame, and use clear lighting before you tap Capture.',
           textAlign: isWideLayout ? TextAlign.start : TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(
             color: Colors.white.withOpacity(0.78),
