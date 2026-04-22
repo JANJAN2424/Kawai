@@ -236,7 +236,7 @@ class AIKamScreen extends StatefulWidget {
 }
 
 class _AIKamScreenState extends State<AIKamScreen> {
-  static const String _modelPath = 'assets/model_unquant.tflite';
+  static const String _modelPath = 'assets/model.tflite';
   static const String _labelsPath = 'assets/labels.txt';
   static const double _imageMean = 127.5;
   static const double _imageStd = 127.5;

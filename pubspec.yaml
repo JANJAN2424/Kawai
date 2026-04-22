@@ -97,7 +97,7 @@ flutter:
     - lib/learnscreens/WH_QUESTIONS/videos/WHY.webp
 
     # AI Kam Model
-    - assets/model_unquant.tflite
+    - assets/model.tflite
     - assets/labels.txt
     
 
